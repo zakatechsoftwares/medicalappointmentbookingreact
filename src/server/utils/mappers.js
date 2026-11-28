@@ -23,6 +23,8 @@ export function toPublicUser(row) {
     email: row.email,
     phone: row.phone,
     role: row.role.toLowerCase(),
+    // For doctor accounts: which doctor profile they are
+    doctorId: row.doctorId ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

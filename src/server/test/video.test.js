@@ -65,7 +65,7 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
   before(async () => {
     db = getPool(TEST_DB);
     await db.query("DROP SCHEMA IF EXISTS booking CASCADE");
-    assert.deepEqual(await migrate(db), ["001_init.sql", "002_video_consultations.sql"]);
+    assert.deepEqual(await migrate(db), ["001_init.sql", "002_video_consultations.sql", "003_doctor_accounts.sql"]);
     await seedDoctors(db);
     app = createApp({ ...base, livekit }, db);
     noVideoApp = createApp({ ...base, livekit: { url: livekit.url, apiKey: "", apiSecret: "" } }, db);
@@ -180,8 +180,9 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     const join = await authed(app, "post", `/api/clinic/appointments/${id}/join`, admin.authtoken);
     assert.equal(join.status, 200, JSON.stringify(join.body));
     const claims = readToken(join.body.token);
-    assert.equal(claims.name, "Dr. Ngozi Okafor");
-    assert.equal(claims.video.roomAdmin, true, "the doctor hosts");
+    assert.equal(claims.name, "Clinic Desk (clinic)", "front-desk staff join under their own name");
+    assert.equal(claims.sub, `staff-${admin.user.id}`);
+    assert.equal(claims.video.roomAdmin, true);
 
     const done = await authed(app, "patch", `/api/clinic/appointments/${id}/status`, admin.authtoken).send({ status: "completed" });
     assert.equal(done.body.status, "completed");

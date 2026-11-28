@@ -4,6 +4,7 @@ import { api, errorMessage } from "../../api";
 import { BookingType } from "../../redux/DataType/DataType";
 import { VideoIcon, ClinicIcon } from "../../ui/Icons";
 import { formatLongDate, formatTime, toDateInput } from "../../utils/format";
+import { useAuth } from "../Routes/AuthHook";
 import "./Clinic.css";
 
 export interface DeskAppointment extends BookingType {
@@ -20,6 +21,8 @@ const shiftDate = (iso: string, days: number) => {
 
 /** Staff view of one day's bookings: confirm, complete, cancel, and start video calls. */
 export default function ClinicDesk() {
+  const { user } = useAuth();
+  const isDoctor = user?.role === "doctor";
   const [params, setParams] = useSearchParams();
   const date = params.get("date") || toDateInput(new Date());
   const [items, setItems] = useState<DeskAppointment[]>([]);
@@ -65,7 +68,7 @@ export default function ClinicDesk() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Clinic desk</h1>
+        <h1>{isDoctor ? "My patients" : "Clinic desk"}</h1>
         <p>
           {loading
             ? "Loading the day…"
@@ -107,7 +110,11 @@ export default function ClinicDesk() {
       {!loading && items.length === 0 && (
         <div className="panel empty">
           <h2>No bookings on this day</h2>
-          <p>New online bookings show up here as patients make them.</p>
+          <p>
+            {isDoctor
+              ? "When patients book you online, they show up here."
+              : "New online bookings show up here as patients make them."}
+          </p>
         </div>
       )}
 
@@ -129,9 +136,11 @@ export default function ClinicDesk() {
                     <strong>{a.patientName}</strong>
                     <span className={`badge badge-${a.status}`}>{a.status}</span>
                   </p>
-                  <p className="muted small">
-                    {a.doctorName}, {a.doctorSpeciality}
-                  </p>
+                  {!isDoctor && (
+                    <p className="muted small">
+                      {a.doctorName}, {a.doctorSpeciality}
+                    </p>
+                  )}
                   <p className="small desk-meta">
                     <span className="desk-type">
                       {a.visitType === "video" ? <VideoIcon size={16} /> : <ClinicIcon size={16} />}
@@ -148,7 +157,7 @@ export default function ClinicDesk() {
                       state={{ appointment: a }}
                       className="btn btn-primary btn-sm"
                     >
-                      Start video call
+                      {isDoctor ? "Start video call" : "Join video call"}
                     </Link>
                   )}
                   {a.status === "pending" && (

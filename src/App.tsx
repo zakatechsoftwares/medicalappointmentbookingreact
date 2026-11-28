@@ -23,6 +23,7 @@ const ReportsLayout = lazy(
 // Video calls and the clinic desk load only when opened
 const VisitPage = lazy(() => import("./components/Video/VisitPage.tsx"));
 const ClinicDesk = lazy(() => import("./components/Clinic/ClinicDesk.tsx"));
+const DoctorAccess = lazy(() => import("./components/Clinic/DoctorAccess.tsx"));
 const DoctorVisitPage = lazy(() => import("./components/Clinic/DoctorVisitPage.tsx"));
 const PdfDisplay = lazy(
   () => import("./components/ReportsLayout/ReportPdfDisplay.tsx"),
@@ -64,6 +65,14 @@ export default function App() {
                 element={
                   <ProtectedRoute staffOnly>
                     <ClinicDesk />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/clinic/doctors"
+                element={
+                  <ProtectedRoute adminOnly>
+                    <DoctorAccess />
                   </ProtectedRoute>
                 }
               />

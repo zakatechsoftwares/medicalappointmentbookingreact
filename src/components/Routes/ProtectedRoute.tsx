@@ -6,7 +6,8 @@ import { useAuth } from "./AuthHook";
 export default function ProtectedRoute({
   children,
   staffOnly = false,
-}: PropsWithChildren<{ staffOnly?: boolean }>) {
+  adminOnly = false,
+}: PropsWithChildren<{ staffOnly?: boolean; adminOnly?: boolean }>) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -15,6 +16,7 @@ export default function ProtectedRoute({
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
   // UX only: the server checks the role on every clinic request
-  if (staffOnly && user.role !== "admin") return <Navigate to="/" replace />;
+  if (staffOnly && user.role === "patient") return <Navigate to="/" replace />;
+  if (adminOnly && user.role !== "admin") return <Navigate to="/clinic" replace />;
   return <>{children}</>;
 }

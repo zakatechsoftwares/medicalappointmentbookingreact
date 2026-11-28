@@ -4,10 +4,12 @@ import { VideoJoinResponse } from "../../redux/DataType/DataType";
 import VideoRoom from "../Video/VideoRoom";
 import { formatLongDate, formatTime } from "../../utils/format";
 import type { DeskAppointment } from "./ClinicDesk";
+import { useAuth } from "../Routes/AuthHook";
 
 /** The doctor's side of a video consultation: /clinic/visit/:id */
 export default function DoctorVisitPage() {
   const { id = "" } = useParams();
+  const isDoctor = useAuth().user?.role === "doctor";
   const appt = (useLocation().state as { appointment?: DeskAppointment } | null)?.appointment;
 
   return (
@@ -25,13 +27,15 @@ export default function DoctorVisitPage() {
       </div>
       <VideoRoom
         needsConsent={false}
-        backTo={{ href: appt ? `/clinic?date=${appt.date}` : "/clinic", label: "Back to clinic desk" }}
+        backTo={{ href: appt ? `/clinic?date=${appt.date}` : "/clinic", label: isDoctor ? "Back to my patients" : "Back to clinic desk" }}
         requestJoin={() =>
           api<VideoJoinResponse>(`/api/clinic/appointments/${id}/join`, { method: "POST" })
         }
       >
         <p className="notice notice-info">
-          You join as the host. When you're done, mark the visit as seen on the clinic desk.
+          {isDoctor
+            ? "You join as the host. When you're done, mark the visit as seen."
+            : "You join under your own name as clinic staff, for example to help with a connection problem. The doctor joins from their own account."}
         </p>
       </VideoRoom>
     </div>

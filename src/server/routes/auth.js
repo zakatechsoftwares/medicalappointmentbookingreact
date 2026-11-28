@@ -50,9 +50,17 @@ export default function authRouter(config, db) {
       try {
         const hash = await bcrypt.hash(req.body.password, 10);
         const { firstName, lastName } = splitName(req.body.name);
+        // If the front desk invited this email as a doctor, the account starts as that doctor.
+        // One statement, so the invite can't be used twice.
         const { rows } = await db.query(
-          `INSERT INTO booking.portal_users ("email", "passwordHash", "firstName", "lastName", "phone")
-           VALUES ($1, $2, $3, $4, $5)
+          `WITH invite AS (
+             DELETE FROM booking.doctor_invites WHERE "email" = $1 RETURNING "doctorId"
+           )
+           INSERT INTO booking.portal_users ("email", "passwordHash", "firstName", "lastName", "phone", "role", "doctorId")
+           SELECT $1, $2, $3, $4, $5,
+                  CASE WHEN invite."doctorId" IS NULL THEN 'PATIENT' ELSE 'DOCTOR' END::booking."PortalRole",
+                  invite."doctorId"
+           FROM (SELECT 1) one LEFT JOIN invite ON true
            RETURNING *`,
           [req.body.email, hash, firstName, lastName, req.body.phone]
         );

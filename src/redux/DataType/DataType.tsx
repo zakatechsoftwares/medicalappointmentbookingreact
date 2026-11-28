@@ -92,7 +92,10 @@ export interface UserType {
   name: string;
   email: string;
   phone: string;
-  role: string;
+  /** patient books visits; doctor sees their own patients; admin is the front desk */
+  role: "patient" | "doctor" | "admin";
+  /** For doctor accounts: the doctor profile they are */
+  doctorId: string | null;
   createdAt: string;
   updatedAt: string;
 }

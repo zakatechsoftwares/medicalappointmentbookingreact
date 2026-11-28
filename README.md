@@ -16,7 +16,8 @@ A web app for patients to find a doctor by speciality, pick a free date and time
 - Star ratings and reviews (one per patient per doctor; doctors' average rating updates automatically)
 - Profile editing, and PDF reports for doctors you've booked
 - **Video consultations** (LiveKit): patients choose "At the clinic" or "Video call" when booking; each video booking gets its own private room, the join button opens 10 minutes before, and patients agree to a video consultation once before their first call
-- **Clinic desk** for staff (`/clinic`): see each day's bookings, confirm or mark them as seen, and the doctor starts video calls from here
+- **Clinic desk** (`/clinic`): see each day's bookings, confirm or mark them as seen, and start video calls
+- **Doctor accounts**: each doctor logs in and sees only their own patients ("My patients") and hosts their own video calls. The front desk gives doctors access by email on the **Doctors** page (`/clinic/doctors`); if the doctor hasn't signed up yet, their account becomes a doctor account when they do
 
 ## Getting started
 
@@ -61,12 +62,18 @@ API (`src/server/.env`) — see `src/server/.env.example`:
 
 Frontend (`.env` in the project root, optional): `VITE_API_URL` — the API's URL when it's hosted separately (e.g. frontend on Vercel, API on Railway). If unset, it uses `http://localhost:8181` in development and the same origin in production.
 
-### Making someone clinic staff
+### Roles
 
-Clinic desk accounts sign up like patients, then get the staff role in the database:
+| Role | Who | Sees |
+| --- | --- | --- |
+| Patient | Anyone who signs up | Their own bookings |
+| Doctor | Given access on the Doctors page | Only their own patients; hosts their video calls |
+| Front desk (`ADMIN`) | Set in the database | Every doctor's bookings; manages doctor logins |
+
+Make the first front-desk account in the database:
 
 ```sql
-UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'doctor@example.com';
+UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'frontdesk@example.com';
 ```
 
 ## API
@@ -85,9 +92,12 @@ UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'doctor@example
 | PATCH | `/api/appointments/:id/cancel` | ✓ | Cancel one of your appointments |
 | POST | `/api/appointments/:id/join` | ✓ | Get into your video visit `{ consent: true }` the first time → `{ serverUrl, token }` |
 | GET | `/api/config` | – | `{ video }`: whether video consultations are switched on |
-| GET | `/api/clinic/appointments?date=` | staff | One day's bookings |
+| GET | `/api/clinic/appointments?date=` | staff | One day's bookings (doctors: only their own) |
 | PATCH | `/api/clinic/appointments/:id/status` | staff | `{ status: "confirmed" \| "completed" \| "cancelled" }` |
-| POST | `/api/clinic/appointments/:id/join` | staff | Doctor joins a video visit as host |
+| POST | `/api/clinic/appointments/:id/join` | staff | Join a video visit as host (doctors: their own visits only) |
+| GET | `/api/clinic/doctors` | front desk | Doctors with their login or pending invite |
+| PUT | `/api/clinic/doctors/:id/account` | front desk | Give a doctor a login `{ email }` |
+| DELETE | `/api/clinic/doctors/:id/account` | front desk | Take a doctor's login away |
 | GET | `/api/reviews/mine` | ✓ | Reviews you've written |
 | POST | `/api/reviews` | ✓ | Add/update a review `{ doctorId, rating, comment }` |
 
