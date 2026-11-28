@@ -18,7 +18,7 @@ const SELECT_FOR_DESK = `
  * The clinic desk: staff see the day's bookings, confirm or complete them,
  * and the doctor joins video consultations from here.
  */
-export default function clinicRouter(config, db, daily) {
+export default function clinicRouter(config, db, video) {
   const router = express.Router();
   router.use(requireAuth(config.jwtSecret), requireAdmin(db));
 
@@ -65,9 +65,6 @@ export default function clinicRouter(config, db, daily) {
           `UPDATE booking.appointments SET "status" = $2, "updatedAt" = now() WHERE "id" = $1`,
           [appt.id, next]
         );
-        if (next === "CANCELLED" && appt.videoRoomName && daily) {
-          daily.deleteRoom(appt.videoRoomName).catch((e) => console.error(e.message));
-        }
         return res.json(toClinicAppointment(await findOne(appt.id)));
       } catch (error) {
         return next(error);
@@ -81,18 +78,18 @@ export default function clinicRouter(config, db, daily) {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: "Appointment not found" });
       const appt = await findOne(req.params.id);
       if (!appt) return res.status(404).json({ error: "Appointment not found" });
-      const problem = videoJoinProblem(appt, daily);
+      const problem = videoJoinProblem(appt, video);
       if (problem) return res.status(problem.status).json({ error: problem.error, opensAt: problem.opensAt });
 
       const doctorName = `${appt.doctorTitle} ${appt.doctorFirstName} ${appt.doctorLastName}`;
-      const token = await daily.createToken({
+      const token = await video.createToken({
         roomName: appt.videoRoomName,
-        userName: doctorName,
-        userId: `doctor-${appt.doctorId}`,
-        isOwner: true,
+        identity: `doctor-${appt.doctorId}`,
+        name: doctorName,
+        isHost: true,
         expiresAt: videoWindow(appt.date, appt.timeSlot).closesAt,
       });
-      return res.json({ roomUrl: appt.videoRoomUrl, token, patientName: appt.patientName });
+      return res.json({ serverUrl: video.serverUrl, token, patientName: appt.patientName });
     } catch (error) {
       return next(error);
     }

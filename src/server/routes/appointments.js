@@ -20,7 +20,7 @@ const SELECT_WITH_DOCTOR = `
   FROM booking.appointments a
   JOIN booking.doctors d ON d."id" = a."doctorId"`;
 
-export default function appointmentsRouter(config, db, daily) {
+export default function appointmentsRouter(config, db, video) {
   const router = express.Router();
   router.use(requireAuth(config.jwtSecret));
 
@@ -88,7 +88,7 @@ export default function appointmentsRouter(config, db, daily) {
         if (isPast(date, timeSlot)) {
           return res.status(400).json({ error: "That time has already passed" });
         }
-        if (isVideo && !daily) {
+        if (isVideo && !video) {
           return res.status(400).json({ error: "Video consultations aren't available yet" });
         }
         if (isVideo && !doctor.offersVideo) {
@@ -129,24 +129,12 @@ export default function appointmentsRouter(config, db, daily) {
           ]
         );
         const id = rows[0].id;
-
         if (isVideo) {
-          // The slot is held first (the unique index decides races), then the room is made.
-          // If Daily fails, the booking is removed so the slot isn't left half-booked.
-          try {
-            const { opensAt, closesAt } = videoWindow(date, timeSlot);
-            const room = await daily.createRoom(`sh-${id.replace(/-/g, "")}`, opensAt, closesAt);
-            await db.query(
-              `UPDATE booking.appointments SET "videoRoomName" = $2, "videoRoomUrl" = $3 WHERE "id" = $1`,
-              [id, room.name, room.url]
-            );
-          } catch (error) {
-            await db.query(`DELETE FROM booking.appointments WHERE "id" = $1`, [id]);
-            console.error(error);
-            return res.status(502).json({
-              error: "We couldn't set up the video room. Please try again, or book in person",
-            });
-          }
+          // LiveKit makes the room when someone first joins; we only fix its name now
+          await db.query(`UPDATE booking.appointments SET "videoRoomName" = $2 WHERE "id" = $1`, [
+            id,
+            video.roomNameFor(id),
+          ]);
         }
         return res.status(201).json(toPublicAppointment(await findOwn(id, req.userId)));
       } catch (error) {
@@ -180,10 +168,7 @@ export default function appointmentsRouter(config, db, daily) {
          WHERE "id" = $1 AND "userId" = $2`,
         [req.params.id, req.userId]
       );
-      // Close the video room too, so the old link can't be used
-      if (appointment.videoRoomName && daily) {
-        daily.deleteRoom(appointment.videoRoomName).catch((e) => console.error(e.message));
-      }
+      // No room to delete: a cancelled visit simply never gets another join token
       return res.json(toPublicAppointment(await findOwn(req.params.id, req.userId)));
     } catch (error) {
       return next(error);
@@ -197,7 +182,7 @@ export default function appointmentsRouter(config, db, daily) {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: "Appointment not found" });
       const appointment = await findOwn(req.params.id, req.userId);
       if (!appointment) return res.status(404).json({ error: "Appointment not found" });
-      const problem = videoJoinProblem(appointment, daily);
+      const problem = videoJoinProblem(appointment, video);
       if (problem) return res.status(problem.status).json({ error: problem.error, opensAt: problem.opensAt });
 
       if (!appointment.videoConsentAt) {
@@ -210,14 +195,14 @@ export default function appointmentsRouter(config, db, daily) {
       }
 
       const { closesAt } = videoWindow(appointment.date, appointment.timeSlot);
-      const token = await daily.createToken({
+      const token = await video.createToken({
         roomName: appointment.videoRoomName,
-        userName: appointment.patientName,
-        userId: req.userId,
-        isOwner: false,
+        identity: `patient-${req.userId}`,
+        name: appointment.patientName,
+        isHost: false,
         expiresAt: closesAt,
       });
-      return res.json({ roomUrl: appointment.videoRoomUrl, token, doctorName: doctorName(appointment) });
+      return res.json({ serverUrl: video.serverUrl, token, doctorName: doctorName(appointment) });
     } catch (error) {
       return next(error);
     }
@@ -229,8 +214,8 @@ export default function appointmentsRouter(config, db, daily) {
 const doctorName = (a) => `${a.doctorTitle} ${a.doctorFirstName} ${a.doctorLastName}`.trim();
 
 /** Why someone can't join this video call right now, or null if they can. Shared with the clinic desk. */
-export function videoJoinProblem(appointment, daily, now = new Date()) {
-  if (!daily) return { status: 400, error: "Video consultations aren't available" };
+export function videoJoinProblem(appointment, video, now = new Date()) {
+  if (!video) return { status: 400, error: "Video consultations aren't available" };
   if (appointment.visitType !== "VIDEO" || !appointment.videoRoomName) {
     return { status: 400, error: "This is an in-person appointment" };
   }

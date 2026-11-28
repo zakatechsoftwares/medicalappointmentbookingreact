@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { DailyCall } from "@daily-co/daily-js";
 import { ApiError, errorMessage } from "../../api";
 import { VideoJoinResponse } from "../../redux/DataType/DataType";
 import "./Video.css";
+
+// The video library is large, so it loads only when the person presses Join
+const LiveCall = lazy(() => import("./LiveCall"));
 
 interface Props {
   /** Asks our server for a room link and a personal token */
@@ -18,19 +20,22 @@ interface Props {
 
 type Phase = "ready" | "joining" | "in-call" | "ended";
 
+const NO_CONNECTION =
+  "We couldn't connect to the video call. Check your internet connection and try again.";
+
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true });
 
 /**
- * Pre-call checklist and consent, then Daily's ready-made call screen inside the page.
- * The call itself runs on Daily's servers; nothing is recorded.
+ * Pre-call checklist and consent, then LiveKit's ready-made call screen inside the page.
+ * The call runs on LiveKit's servers; nothing is recorded.
  */
 export default function VideoRoom({ requestJoin, needsConsent, opensAt, backTo, children }: Props) {
   const [phase, setPhase] = useState<Phase>("ready");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
-  const frameHost = useRef<HTMLDivElement>(null);
-  const callRef = useRef<DailyCall | null>(null);
+  const [call, setCall] = useState<VideoJoinResponse | null>(null);
+  const connected = useRef(false);
 
   // Tick so the button switches on by itself when the room opens
   useEffect(() => {
@@ -38,8 +43,6 @@ export default function VideoRoom({ requestJoin, needsConsent, opensAt, backTo, 
     return () => clearInterval(t);
   }, []);
 
-  // Leave the call if the person navigates away
-  useEffect(() => () => void callRef.current?.destroy(), []);
 
   const opensAtMs = opensAt ? Date.parse(opensAt) : 0;
   const tooEarly = opensAtMs > now;
@@ -48,27 +51,10 @@ export default function VideoRoom({ requestJoin, needsConsent, opensAt, backTo, 
     setError("");
     setPhase("joining");
     try {
-      const { roomUrl, token } = await requestJoin(consent);
-      // Loaded only here, so people who never make a video call don't download it
-      const { default: DailyIframe } = await import("@daily-co/daily-js");
-      if (!frameHost.current) return;
-      const call = DailyIframe.createFrame(frameHost.current, {
-        showLeaveButton: true,
-        showFullscreenButton: true,
-        iframeStyle: { width: "100%", height: "100%", border: "0" },
-      });
-      callRef.current = call;
-      call.on("left-meeting", () => {
-        call.destroy();
-        callRef.current = null;
-        setPhase("ended");
-      });
-      call.on("error", (e) => setError(e?.errorMsg || "The call ran into a problem. Try joining again."));
+      connected.current = false;
+      setCall(await requestJoin(consent));
       setPhase("in-call");
-      await call.join({ url: roomUrl, token });
     } catch (e) {
-      callRef.current?.destroy();
-      callRef.current = null;
       setPhase("ready");
       setError(e instanceof ApiError || e instanceof Error ? errorMessage(e) : "Couldn't start the call");
     }
@@ -93,7 +79,41 @@ export default function VideoRoom({ requestJoin, needsConsent, opensAt, backTo, 
 
   return (
     <>
-      <div className={`video-stage ${phase === "in-call" ? "is-live" : ""}`} ref={frameHost} />
+      {phase === "in-call" && call && (
+        <>
+          {error && (
+            <div className="notice notice-error" role="alert">
+              {error}
+            </div>
+          )}
+          <div className="video-stage is-live">
+            <Suspense fallback={<div className="spinner" role="status" aria-label="Connecting" />}>
+              <LiveCall
+                serverUrl={call.serverUrl}
+                token={call.token}
+                onConnected={() => {
+                  connected.current = true;
+                  setError("");
+                }}
+                onLeave={() => {
+                  setCall(null);
+                  if (connected.current) {
+                    setPhase("ended");
+                  } else {
+                    // Never got in: say so, instead of "call ended"
+                    setPhase("ready");
+                    setError(NO_CONNECTION);
+                  }
+                }}
+                onError={(message) =>
+                  // Before we're in, a technical "signal connection" error means nothing to a patient
+                  setError(connected.current ? message : NO_CONNECTION)
+                }
+              />
+            </Suspense>
+          </div>
+        </>
+      )}
 
       {phase !== "in-call" && (
         <div className="panel panel-pad video-prejoin">

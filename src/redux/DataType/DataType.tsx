@@ -40,7 +40,7 @@ export type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancell
 export type VisitType = "in_person" | "video";
 
 export interface VideoJoinResponse {
-  roomUrl: string;
+  serverUrl: string; // LiveKit project URL (wss://…)
   token: string;
   doctorName?: string;
   patientName?: string;

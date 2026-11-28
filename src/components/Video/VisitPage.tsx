@@ -14,7 +14,10 @@ export default function VisitPage() {
   const { bookings, status } = useAppSelector((s) => s.booking);
   const booking = bookings.find((b) => b.id === id);
 
-  if (status !== "ready") return <div className="spinner" role="status" aria-label="Loading" />;
+  // A background refresh (after consent) must not unmount the call, so only wait when we have nothing yet
+  if (!booking && (status === "idle" || status === "loading")) {
+    return <div className="spinner" role="status" aria-label="Loading" />;
+  }
 
   if (!booking || booking.visitType !== "video") {
     return (

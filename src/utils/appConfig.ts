@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 
 export interface AppConfig {
-  /** True when the server has a Daily.co key, so video visits can be offered */
+  /** True when the server has LiveKit keys, so video visits can be offered */
   video: boolean;
 }
 

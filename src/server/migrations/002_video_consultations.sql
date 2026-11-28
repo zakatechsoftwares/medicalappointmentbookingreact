@@ -1,7 +1,8 @@
--- Video consultations (telemedicine) through Daily.co
+-- Video consultations (telemedicine). First built on Daily.co, now LiveKit:
+-- videoRoomName is the LiveKit room; videoRoomUrl is unused (kept for history).
 --
--- visitType: how the patient will be seen. Video bookings get a private Daily room,
--- created when the booking is made and deleted if it's cancelled.
+-- visitType: how the patient will be seen. Video bookings get their own room name.
+
 -- videoConsentAt: when the patient agreed to be seen by video (Nigeria Data Protection
 -- Act: record consent before processing health data over a new channel).
 

@@ -1,4 +1,5 @@
-// Video consultations (Daily.co) against a real PostgreSQL, with Daily itself faked.
+// Video consultations (LiveKit) against a real PostgreSQL. LiveKit tokens are signed
+// locally, so they're checked here by verifying them with the test secret.
 //   TEST_DATABASE_URL=postgresql://postgres@localhost:5432/stayhealthy_test PGSSL=disable npm test
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -7,6 +8,7 @@ import { createApp } from "../app.js";
 import { getPool, closePool } from "../db.js";
 import { migrate } from "../migrate.js";
 import { seedDoctors } from "../seed.js";
+import jwt from "jsonwebtoken";
 import { appointmentStart, dayOfWeek, nowInClinic, videoWindow } from "../utils/time.js";
 
 const TEST_DB = process.env.TEST_DATABASE_URL;
@@ -17,29 +19,16 @@ const base = {
   isProduction: false,
 };
 
-/** Records every call and answers like Daily's REST API would */
-function fakeDaily({ failRooms = false } = {}) {
-  const calls = [];
-  const fetchImpl = async (url, init) => {
-    const body = init.body ? JSON.parse(init.body) : undefined;
-    calls.push({ method: init.method, path: url.replace("https://api.daily.co/v1", ""), body, auth: init.headers.Authorization });
-    const json = (status, data) => ({ ok: status < 300, status, json: async () => data });
-    if (init.method === "POST" && url.endsWith("/rooms")) {
-      if (failRooms) return json(500, { error: "server-error" });
-      return json(200, { name: body.name, url: `https://stayhealthy.daily.co/${body.name}` });
-    }
-    if (init.method === "POST" && url.endsWith("/meeting-tokens")) {
-      return json(200, { token: `tok-${body.properties.user_name}-${body.properties.is_owner}` });
-    }
-    if (init.method === "DELETE") return json(200, { deleted: true });
-    return json(404, { error: "not-found" });
-  };
-  return { calls, fetchImpl };
-}
+const livekit = {
+  url: "wss://stayhealthy-test.livekit.cloud",
+  apiKey: "APItestkey",
+  apiSecret: "livekit-test-secret-long-enough-for-hs256-signing",
+};
+/** Decode and check a LiveKit token the way LiveKit's server would */
+const readToken = (token) => jwt.verify(token, livekit.apiSecret, { issuer: livekit.apiKey });
 
 describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATABASE_URL to run" }, () => {
   let db;
-  let daily;
   let app;
   let noVideoApp;
   let patient;
@@ -68,7 +57,7 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     const { rows } = await db.query(
       `INSERT INTO booking.appointments ("userId","doctorId","patientName","phoneNumber","date","timeSlot","visitType","videoRoomName","videoRoomUrl")
        VALUES ($1,$2,'Video Patient','08012345678',$3,$4,'VIDEO',$5,$6) RETURNING "id"`,
-      [userId, doctor.id, now.date, now.time, `sh-open-${Date.now()}`, "https://stayhealthy.daily.co/open"]
+      [userId, doctor.id, now.date, now.time, `sh-open-${Date.now()}`, null]
     );
     return rows[0].id;
   };
@@ -78,9 +67,8 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     await db.query("DROP SCHEMA IF EXISTS booking CASCADE");
     assert.deepEqual(await migrate(db), ["001_init.sql", "002_video_consultations.sql"]);
     await seedDoctors(db);
-    daily = fakeDaily();
-    app = createApp({ ...base, dailyApiKey: "test-key", dailyFetch: daily.fetchImpl }, db);
-    noVideoApp = createApp({ ...base, dailyApiKey: "" }, db);
+    app = createApp({ ...base, livekit }, db);
+    noVideoApp = createApp({ ...base, livekit: { url: livekit.url, apiKey: "", apiSecret: "" } }, db);
     patient = await register("video.patient@example.com", "Video Patient");
     admin = await register("desk@example.com", "Clinic Desk");
     await db.query(`UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'desk@example.com'`);
@@ -103,7 +91,7 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     assert.equal(w.closesAt.toISOString(), "2026-12-01T09:30:00.000Z");
   });
 
-  test("a video booking gets its own private room", async () => {
+  test("a video booking gets its own room name", async () => {
     const date = nextWeekday();
     const res = await authed(app, "post", "/api/appointments", patient.authtoken).send({
       doctorId: doctor.id, patientName: "Video Patient", phoneNumber: "08012345678", date, timeSlot: "10:00", visitType: "video",
@@ -111,44 +99,26 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.visitType, "video");
     assert.equal(res.body.videoOpensAt, videoWindow(date, "10:00").opensAt.toISOString());
-    assert.equal(res.body.videoRoomUrl, undefined, "the room link is never sent to the browser in the list");
-
-    const created = daily.calls.find((c) => c.method === "POST" && c.path === "/rooms");
-    assert.equal(created.auth, "Bearer test-key");
-    assert.equal(created.body.privacy, "private");
-    assert.equal(created.body.name, `sh-${res.body.id.replace(/-/g, "")}`);
-    assert.equal(created.body.properties.nbf * 1000, videoWindow(date, "10:00").opensAt.getTime());
-    assert.equal(created.body.properties.enable_knocking, true);
+    const { rows } = await db.query(`SELECT "videoRoomName" FROM booking.appointments WHERE "id" = $1`, [res.body.id]);
+    assert.equal(rows[0].videoRoomName, `sh-${res.body.id.replace(/-/g, "")}`);
 
     // Too early to join
     const early = await authed(app, "post", `/api/appointments/${res.body.id}/join`, patient.authtoken).send({ consent: true });
     assert.equal(early.status, 425);
     assert.ok(early.body.opensAt);
 
-    // Cancelling deletes the room
-    const cancel = await authed(app, "patch", `/api/appointments/${res.body.id}/cancel`, patient.authtoken);
-    assert.equal(cancel.status, 200);
-    await new Promise((r) => setTimeout(r, 20));
-    assert.ok(daily.calls.some((c) => c.method === "DELETE" && c.path === `/rooms/${created.body.name}`));
+    // Cancelled visits can't be joined
+    await authed(app, "patch", `/api/appointments/${res.body.id}/cancel`, patient.authtoken);
+    const cancelled = await authed(app, "post", `/api/appointments/${res.body.id}/join`, patient.authtoken).send({ consent: true });
+    assert.equal(cancelled.status, 400);
   });
 
-  test("video can't be booked when Daily isn't set up", async () => {
+  test("video can't be booked when LiveKit isn't set up", async () => {
     const res = await authed(noVideoApp, "post", "/api/appointments", patient.authtoken).send({
       doctorId: doctor.id, patientName: "Video Patient", phoneNumber: "08012345678", date: nextWeekday(), timeSlot: "11:00", visitType: "video",
     });
     assert.equal(res.status, 400);
     assert.match(res.body.error, /aren't available/);
-  });
-
-  test("if Daily fails, the booking is undone and the slot stays free", async () => {
-    const broken = createApp({ ...base, dailyApiKey: "k", dailyFetch: fakeDaily({ failRooms: true }).fetchImpl }, db);
-    const date = nextWeekday(3);
-    const res = await authed(broken, "post", "/api/appointments", patient.authtoken).send({
-      doctorId: doctor.id, patientName: "Video Patient", phoneNumber: "08012345678", date, timeSlot: "13:00", visitType: "video",
-    });
-    assert.equal(res.status, 502);
-    const slots = await request(app).get(`/api/doctors/${doctor.id}/slots?date=${date}`);
-    assert.equal(slots.body.slots.find((s) => s.time === "13:00").available, true);
   });
 
   test("joining needs consent once, then gives a patient token", async () => {
@@ -159,12 +129,18 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
 
     const ok = await authed(app, "post", `/api/appointments/${id}/join`, patient.authtoken).send({ consent: true });
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
-    assert.equal(ok.body.roomUrl, "https://stayhealthy.daily.co/open");
-    assert.equal(ok.body.token, "tok-Video Patient-false");
-
-    const tokenCall = daily.calls.filter((c) => c.path === "/meeting-tokens").pop();
-    assert.equal(tokenCall.body.properties.is_owner, false);
-    assert.equal(tokenCall.body.properties.enable_recording, false);
+    assert.equal(ok.body.serverUrl, livekit.url);
+    const claims = readToken(ok.body.token);
+    const { rows } = await db.query(`SELECT "videoRoomName" FROM booking.appointments WHERE "id" = $1`, [id]);
+    assert.equal(claims.video.room, rows[0].videoRoomName, "token is only good for this visit's room");
+    assert.equal(claims.video.roomJoin, true);
+    assert.ok(!claims.video.roomAdmin, "patients aren't hosts");
+    assert.equal(claims.name, "Video Patient");
+    assert.equal(claims.sub, `patient-${patient.user.id}`);
+    // Expires when the visit window closes (within a minute)
+    const now = nowInClinic();
+    const closes = videoWindow(now.date, now.time).closesAt.getTime() / 1000;
+    assert.ok(Math.abs(claims.exp - closes) < 90, `exp ${claims.exp} vs ${closes}`);
 
     // Consent is remembered
     const again = await authed(app, "post", `/api/appointments/${id}/join`, patient.authtoken).send({});
@@ -203,7 +179,9 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
 
     const join = await authed(app, "post", `/api/clinic/appointments/${id}/join`, admin.authtoken);
     assert.equal(join.status, 200, JSON.stringify(join.body));
-    assert.equal(join.body.token, "tok-Dr. Ngozi Okafor-true");
+    const claims = readToken(join.body.token);
+    assert.equal(claims.name, "Dr. Ngozi Okafor");
+    assert.equal(claims.video.roomAdmin, true, "the doctor hosts");
 
     const done = await authed(app, "patch", `/api/clinic/appointments/${id}/status`, admin.authtoken).send({ status: "completed" });
     assert.equal(done.body.status, "completed");
