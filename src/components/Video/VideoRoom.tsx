@@ -36,6 +36,7 @@ export default function VideoRoom({ requestJoin, needsConsent, opensAt, backTo, 
   const [now, setNow] = useState(() => Date.now());
   const [call, setCall] = useState<VideoJoinResponse | null>(null);
   const connected = useRef(false);
+  const [endNotice, setEndNotice] = useState("");
 
   // Tick so the button switches on by itself when the room opens
   useEffect(() => {
@@ -64,7 +65,13 @@ export default function VideoRoom({ requestJoin, needsConsent, opensAt, backTo, 
     return (
       <div className="panel empty">
         <h2>Call ended</h2>
-        <p>If you were cut off, you can join again while the appointment time lasts.</p>
+        {endNotice ? (
+          <p className="notice notice-info" style={{ textAlign: "left", marginInline: "auto" }}>
+            {endNotice}
+          </p>
+        ) : (
+          <p>If you were cut off, you can join again while the appointment time lasts.</p>
+        )}
         <div className="booking-done-links" style={{ justifyContent: "center" }}>
           <button type="button" className="btn btn-primary" onClick={() => setPhase("ready")}>
             Rejoin
@@ -95,9 +102,10 @@ export default function VideoRoom({ requestJoin, needsConsent, opensAt, backTo, 
                   connected.current = true;
                   setError("");
                 }}
-                onLeave={() => {
+                onLeave={(notice) => {
                   setCall(null);
                   if (connected.current) {
+                    setEndNotice(notice ?? "");
                     setPhase("ended");
                   } else {
                     // Never got in: say so, instead of "call ended"
