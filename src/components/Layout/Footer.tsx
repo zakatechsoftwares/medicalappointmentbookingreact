@@ -13,7 +13,7 @@ export default function Footer() {
           <Link to="/appointments">My appointments</Link>
           <Link to="/join-as-doctor">Join as a doctor</Link>
         </nav>
-        <p className="small muted">StayHealthy by Zakatech Software Enterprise</p>
+        <p className="small muted">Zakatech Health is a product of Zakatech Software Enterprise</p>
       </div>
     </footer>
   );

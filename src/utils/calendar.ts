@@ -19,7 +19,7 @@ export function downloadCalendarFile(b: BookingType, minutes = 30) {
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//StayHealthy//Booking//EN",
+    "PRODID:-//Zakatech Health//Booking//EN",
     "BEGIN:VEVENT",
     `UID:${b.id}@stayhealthy`,
     `DTSTAMP:${now}`,

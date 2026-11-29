@@ -1,4 +1,4 @@
-# StayHealthy — medical appointment booking
+# Zakatech Health: medical appointment booking
 
 A web app for patients to find a doctor by speciality, pick a free date and time slot, and book a consultation from home. Patients can manage their appointments, rate the doctors they've seen and download a PDF report.
 
