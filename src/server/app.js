@@ -14,6 +14,7 @@ import { createNinService } from "./services/nin.js";
 import { createDemoNinService } from "./services/ninDemo.js";
 import { createPaymentService } from "./services/payments.js";
 import paymentsRouter from "./routes/payments.js";
+import prescriptionsRouter from "./routes/prescriptions.js";
 import doctorApplicationRouter from "./routes/doctorApplication.js";
 import applicationReviewRouter from "./routes/applicationReview.js";
 
@@ -61,6 +62,7 @@ export function createApp(config, db) {
   app.use("/api/doctors", doctorsRouter(config, db));
   app.use("/api/appointments", appointmentsRouter(config, db, video, payments));
   app.use("/api/payments", paymentsRouter(config, db, payments));
+  app.use("/api/prescriptions", prescriptionsRouter(db));
   app.use("/api/doctor-application", doctorApplicationRouter(config, db, nin));
   app.use("/api/clinic/applications", applicationReviewRouter(config, db));
   app.use("/api/clinic", clinicRouter(config, db, video, payments));

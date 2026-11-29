@@ -12,6 +12,8 @@ export interface DeskAppointment extends BookingType {
   accountEmail: string;
   hasVideoRoom: boolean;
   paidVia?: string | null;
+  /** null, "draft" or "signed" */
+  noteStatus?: "draft" | "signed" | null;
 }
 
 const PAY_BADGE: Record<string, [string, string]> = {
@@ -260,6 +262,11 @@ export default function ClinicDesk() {
                       {isDoctor ? "Start video call" : "Join video call"}
                     </Link>
                   )}
+                  {isDoctor && a.status !== "cancelled" && a.date <= toDateInput(new Date()) && (
+                    <Link to={`/clinic/notes/${a.id}`} className={`btn btn-sm ${a.noteStatus === "signed" ? "btn-quiet" : open ? "btn-quiet" : "btn-primary"}`}>
+                      {a.noteStatus === "signed" ? "View note" : a.noteStatus === "draft" ? "Continue note" : "Write note"}
+                    </Link>
+                  )}
                   {!isDoctor && isActive && a.payment?.status === "pay_at_clinic" && (
                     <RecordPayment a={a} onDone={(u) => setItems((l) => l.map((x) => (x.id === u.id ? u : x)))} />
                   )}
@@ -273,7 +280,7 @@ export default function ClinicDesk() {
                       Confirm
                     </button>
                   )}
-                  {a.status === "confirmed" && (
+                  {a.status === "confirmed" && !(isDoctor && a.noteStatus) && (
                     <button type="button" className="btn btn-quiet btn-sm" disabled={busy === a.id} onClick={() => setStatus(a, "completed")}>
                       Mark as seen
                     </button>

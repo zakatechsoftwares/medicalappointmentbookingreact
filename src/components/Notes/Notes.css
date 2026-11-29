@@ -1,0 +1,44 @@
+/* ---------- Consultation notes and prescriptions ---------- */
+.note-form .field { margin-bottom: var(--space-4); }
+.note-form textarea.input { min-height: 4.5rem; padding-top: var(--space-2); resize: vertical; }
+
+.rx { border: 0; padding: var(--space-4) 0 var(--space-2); margin: var(--space-2) 0 var(--space-5); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; }
+.rx legend { font: 700 var(--step-1) / 1.2 var(--font-display); padding: 0; float: left; width: 100%; margin-bottom: var(--space-3); }
+.rx > * { clear: both; }
+.rx-item { border-left: 4px solid var(--leaf); padding-left: var(--space-3); margin-bottom: var(--space-4); }
+.rx-item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-1); }
+.rx-n { font-weight: 700; color: var(--leaf-deep); }
+.rx-grid { display: grid; gap: 0 var(--space-3); grid-template-columns: 1fr 1fr; }
+.rx-grid .field { margin-bottom: var(--space-2); }
+.rx-drug, .rx-instr { grid-column: 1 / -1; }
+@media (min-width: 720px) {
+  .rx-grid { grid-template-columns: 2fr 1fr 1fr; }
+  .rx-drug { grid-column: 1 / 2; }
+  .rx-instr { grid-column: 2 / 4; }
+}
+
+.note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.note-sign { width: 100%; }
+@media (min-width: 620px) { .note-sign { width: auto; } }
+.note-confirm { border: 2px solid var(--ink); border-radius: 12px; padding: var(--space-4); }
+.note-confirm p { margin: 0 0 var(--space-3); }
+.note-confirm-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.note-view dl { margin: 0; display: grid; gap: var(--space-4); }
+.note-view dt { color: var(--ink-soft); font-size: var(--step--1); font-weight: 700; margin-bottom: 2px; }
+.note-view dd { margin: 0; white-space: pre-wrap; }
+.note-rx { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.note-rx h2 { font-size: var(--step-1); margin: 0 0 var(--space-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.note-rx ol, .verify-meds { margin: 0; padding-left: 1.3rem; display: grid; gap: var(--space-3); }
+.note-rx li, .verify-meds li { display: grid; gap: 2px; }
+.note-follow { margin: var(--space-4) 0 0; }
+.note-signed { margin-top: var(--space-4); }
+
+.rx-download { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); border-left: 6px solid var(--leaf); }
+.rx-download p { margin: 2px 0 0; max-width: 46ch; }
+
+.verify { border-left: 6px solid var(--leaf); }
+.verify-bad { border-left-color: var(--danger); }
+.verify-verdict { font: 700 var(--step-2) / 1.1 var(--font-display); margin: 0 0 var(--space-3); }
+.verify-ok .verify-verdict { color: var(--leaf-deep); }
+.verify-bad .verify-verdict { color: #7d2519; }

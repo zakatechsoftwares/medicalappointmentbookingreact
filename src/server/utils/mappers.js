@@ -75,6 +75,8 @@ export function toPublicAppointment(row) {
       holdExpiresAt: row.paymentStatus === "UNPAID" && row.holdExpiresAt ? new Date(row.holdExpiresAt).toISOString() : null,
     },
     cancelReason: row.cancelReason ?? null,
+    // The doctor has signed a visit summary (and maybe a prescription)
+    hasSummary: row.noteStatus === "signed",
     createdAt: row.createdAt,
   };
 }
@@ -98,6 +100,8 @@ export function toClinicAppointment(row) {
     accountEmail: row.userEmail,
     hasVideoRoom: Boolean(row.videoRoomName),
     paidVia: row.paidVia ?? null,
+    // null, "draft" or "signed"
+    noteStatus: row.noteStatus ?? null,
   };
 }
 

@@ -171,7 +171,14 @@ function MyAppointments() {
                         </p>
                       )}
                     </div>
-                    <span className={`badge badge-${b.status}`}>{b.status}</span>
+                    <div className="history-side">
+                      <span className={`badge badge-${b.status}`}>{b.status}</span>
+                      {b.hasSummary && (
+                        <Link to={`/appointments/${b.id}/summary`} className="btn btn-quiet btn-sm">
+                          Visit summary
+                        </Link>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>

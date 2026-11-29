@@ -27,6 +27,9 @@ const DoctorAccess = lazy(() => import("./components/Clinic/DoctorAccess.tsx"));
 const DoctorApplication = lazy(() => import("./components/DoctorApplication/DoctorApplication.tsx"));
 const Applications = lazy(() => import("./components/Clinic/Applications.tsx"));
 const ApplicationReview = lazy(() => import("./components/Clinic/ApplicationReview.tsx"));
+const NoteEditor = lazy(() => import("./components/Notes/NoteEditor.tsx"));
+const VisitSummary = lazy(() => import("./components/Notes/VisitSummary.tsx"));
+const VerifyPrescription = lazy(() => import("./components/Notes/VerifyPrescription.tsx"));
 const PaymentReturn = lazy(() => import("./components/Payment/PaymentReturn.tsx"));
 const DoctorVisitPage = lazy(() => import("./components/Clinic/DoctorVisitPage.tsx"));
 const PdfDisplay = lazy(
@@ -80,6 +83,23 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/clinic/notes/:id"
+                element={
+                  <ProtectedRoute staffOnly>
+                    <NoteEditor />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/appointments/:id/summary"
+                element={
+                  <ProtectedRoute>
+                    <VisitSummary />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/verify/:code" element={<VerifyPrescription />} />
               <Route
                 path="/payment/return"
                 element={
