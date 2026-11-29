@@ -63,9 +63,13 @@ export default function AuthProvider({ children }: PropsWithChildren) {
     setUser(await api<UserType>("/api/auth/me", { method: "PUT", body: data }));
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    setUser(await api<UserType>("/api/auth/me"));
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, updateProfile }),
-    [user, loading, login, register, logout, updateProfile]
+    () => ({ user, loading, login, register, logout, updateProfile, refreshUser }),
+    [user, loading, login, register, logout, updateProfile, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

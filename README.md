@@ -57,6 +57,11 @@ API (`src/server/.env`) — see `src/server/.env.example`:
 | `PGSSL` | no | Set to `disable` for a local Postgres without SSL |
 | `JWT_EXPIRES_IN` | no | Default `7d` |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | no | From cloud.livekit.io → your project → Settings → Keys. Video consultations stay hidden until all three are set. The free Build plan needs no card and stops at its monthly limit instead of charging |
+| `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` | no | From app.dojah.io → Developers → Configuration. Turns on instant NIN checks for doctor applications. Without them, the front desk checks NIN by hand |
+| `DOJAH_BASE_URL` | no | `https://sandbox.dojah.io` (default: free, fake data, test NIN `70123456789`) or `https://api.dojah.io` (live, paid per check) |
+| `DOJAH_SELFIE` | no | `on` to make doctors take a live selfie that's matched to their NIN photo (Dojah charges more per check). Off by default |
+| `DOJAH_SELFIE_THRESHOLD` | no | Face-match score (0–100) needed to pass. Default `90`, Dojah's own default |
+| `NIN_HASH_KEY` | no | Secret used to fingerprint NINs so one NIN can't be used twice. Set it once and never change it; defaults to one derived from `JWT_SECRET` |
 | `APP_TIMEZONE` | no | Decides "today" for bookings. Default `Africa/Lagos` |
 | `PORT` | no | Default `8181` |
 
@@ -67,8 +72,19 @@ Frontend (`.env` in the project root, optional): `VITE_API_URL` — the API's UR
 | Role | Who | Sees |
 | --- | --- | --- |
 | Patient | Anyone who signs up | Their own bookings |
-| Doctor | Given access on the Doctors page | Only their own patients; hosts their video calls |
-| Front desk (`ADMIN`) | Set in the database | Every doctor's bookings; manages doctor logins |
+| Doctor | Applies at /join-as-doctor and is approved, or is given access on the Doctors page | Only their own patients; hosts their video calls |
+| Front desk (`ADMIN`) | Set in the database | Every doctor's bookings; manages doctor logins; reviews doctor applications |
+
+### Doctor verification
+
+Doctors apply at **/join-as-doctor**:
+
+1. **Details**: name (as on their NIN), date of birth, speciality, fee, MDCN number and licence expiry.
+2. **Certificates**: MDCN registration, current practising licence, medical degree and a passport photo (PDF/JPG/PNG/WebP, 4 MB max; contents are checked, not just the extension).
+3. **NIN**: checked with NIMC through Dojah after the doctor consents. The name and date of birth must match. With `DOJAH_SELFIE=on`, the doctor also takes a selfie with their camera, and their face must match NIMC's photo. Only the result and score are kept, not the selfie. Only the last 4 digits and a keyed hash are stored, never the full NIN or NIMC's photo (NDPA 2023).
+4. **Send** for review.
+
+The front desk then opens **Applications**, checks the registration and licence on the [MDCN portal](https://portal.mdcn.gov.ng) (MDCN has no public API, so this is a recorded manual check), and approves, asks for changes, or declines. Approval needs a matched (or hand-confirmed) NIN, a recorded MDCN check and an unexpired licence. Approved doctors show an **MDCN verified** tag, and disappear from search and booking when their licence expires. Every step is logged.
 
 Make the first front-desk account in the database:
 
@@ -98,6 +114,19 @@ UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'frontdesk@exam
 | GET | `/api/clinic/doctors` | front desk | Doctors with their login or pending invite |
 | PUT | `/api/clinic/doctors/:id/account` | front desk | Give a doctor a login `{ email }` |
 | DELETE | `/api/clinic/doctors/:id/account` | front desk | Take a doctor's login away |
+| GET / PUT | `/api/doctor-application` | ✓ | Your doctor application / save your details |
+| POST | `/api/doctor-application/documents` | ✓ | Upload a certificate (multipart `kind`, `file`) |
+| GET / DELETE | `/api/doctor-application/documents/:id` | ✓ | View / remove your upload |
+| POST | `/api/doctor-application/nin` | ✓ | Check your NIN `{ nin, consent: true }` (5 a day) |
+| POST | `/api/doctor-application/submit` | ✓ | Send for review |
+| GET | `/api/clinic/applications?status=` | front desk | Applications to review |
+| GET | `/api/clinic/applications/:id` | front desk | One application, with the NIMC record |
+| GET | `/api/clinic/applications/:id/documents/:docId` | front desk | Open a certificate |
+| POST | `/api/clinic/applications/:id/mdcn` | front desk | Record the MDCN check `{ confirmed, licenceExpiresOn, note }` |
+| POST | `/api/clinic/applications/:id/nin-manual` | front desk | Confirm a NIN by hand `{ note }` |
+| POST | `/api/clinic/applications/:id/approve` | front desk | Approve: lists the doctor and makes the account a doctor account |
+| POST | `/api/clinic/applications/:id/request-changes` | front desk | Send back `{ note }` |
+| POST | `/api/clinic/applications/:id/reject` | front desk | Decline `{ note }` |
 | GET | `/api/reviews/mine` | ✓ | Reviews you've written |
 | POST | `/api/reviews` | ✓ | Add/update a review `{ doctorId, rating, comment }` |
 

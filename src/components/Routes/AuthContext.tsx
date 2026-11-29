@@ -16,6 +16,8 @@ export interface AuthContextValue {
   register: (data: RegisterData) => Promise<void>;
   logout: () => void;
   updateProfile: (data: { name: string; phone: string }) => Promise<void>;
+  /** Reloads the account, e.g. after it becomes a doctor account */
+  refreshUser: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);

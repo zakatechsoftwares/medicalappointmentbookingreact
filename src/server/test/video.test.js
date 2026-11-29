@@ -65,7 +65,7 @@ describe("video consultations (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
   before(async () => {
     db = getPool(TEST_DB);
     await db.query("DROP SCHEMA IF EXISTS booking CASCADE");
-    assert.deepEqual(await migrate(db), ["001_init.sql", "002_video_consultations.sql", "003_doctor_accounts.sql"]);
+    assert.deepEqual(await migrate(db), ["001_init.sql", "002_video_consultations.sql", "003_doctor_accounts.sql", "004_doctor_verification.sql", "005_nin_selfie.sql"]);
     await seedDoctors(db);
     app = createApp({ ...base, livekit }, db);
     noVideoApp = createApp({ ...base, livekit: { url: livekit.url, apiKey: "", apiSecret: "" } }, db);

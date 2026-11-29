@@ -22,6 +22,19 @@ export const config = {
   jwtSecret: JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
   // Video consultations (LiveKit) are switched on only when all three are set
+  // NIN checks (Dojah). Without keys, the front desk checks NIN slips by hand.
+  // DOJAH_BASE_URL defaults to the free sandbox; set https://api.dojah.io for live checks.
+  dojah: {
+    appId: process.env.DOJAH_APP_ID || "",
+    secretKey: process.env.DOJAH_SECRET_KEY || "",
+    baseUrl: process.env.DOJAH_BASE_URL || "https://sandbox.dojah.io",
+    // DOJAH_SELFIE=on: doctors also take a selfie that's matched to their NIN photo (costs more per check)
+    selfie: /^(on|true|1|yes)$/i.test(process.env.DOJAH_SELFIE || ""),
+    // Face-match score (0-100) needed to pass. Dojah's own default is 90
+    selfieThreshold: Number(process.env.DOJAH_SELFIE_THRESHOLD) || 90,
+  },
+  // Key for hashing NINs (falls back to a key derived from JWT_SECRET)
+  ninHashKey: process.env.NIN_HASH_KEY || `nin:${JWT_SECRET}`,
   livekit: {
     url: process.env.LIVEKIT_URL || "",
     apiKey: process.env.LIVEKIT_API_KEY || "",

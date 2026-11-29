@@ -66,6 +66,7 @@ function AppNavbar() {
                     Clinic desk
                   </NavLink>
                   <NavLink to="/clinic/doctors">Doctors</NavLink>
+                  <NavLink to="/clinic/applications">Applications</NavLink>
                 </>
               )}
             </>

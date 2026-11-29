@@ -11,6 +11,7 @@ export default function Footer() {
         <nav aria-label="Footer">
           <Link to="/instant-consultation">Find a doctor</Link>
           <Link to="/appointments">My appointments</Link>
+          <Link to="/join-as-doctor">Join as a doctor</Link>
         </nav>
         <p className="small muted">StayHealthy by Zakatech Software Enterprise</p>
       </div>

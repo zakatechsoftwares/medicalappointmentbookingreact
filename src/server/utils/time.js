@@ -90,3 +90,9 @@ export function videoWindow(dateString, timeSlot) {
     closesAt: new Date(start.getTime() + VIDEO_CLOSES_MINUTES_AFTER * 60_000),
   };
 }
+
+/**
+ * SQL condition for doctors patients can see and book: active, and with a practising
+ * licence that hasn't run out (seeded demo doctors have no expiry date).
+ */
+export const BOOKABLE_DOCTOR_SQL = `"isActive" AND ("licenceExpiresOn" IS NULL OR "licenceExpiresOn" >= (now() AT TIME ZONE '${TIME_ZONE.replace(/'/g, "")}')::date)`;

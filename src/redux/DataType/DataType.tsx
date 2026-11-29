@@ -10,6 +10,11 @@ export interface DoctorType {
   ratings: number;
   ratingCount: number;
   offersVideo: boolean;
+  bio?: string;
+  /** Registration and licence checked with MDCN */
+  verified?: boolean;
+  mdcnNumber?: string | null;
+  licenceExpiresOn?: string | null;
 }
 
 export interface SlotType {
