@@ -21,6 +21,12 @@ export const config = {
   databaseUrl: required("DATABASE_URL"),
   jwtSecret: JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
+  // Video consultations (LiveKit) are switched on only when all three are set
+  livekit: {
+    url: process.env.LIVEKIT_URL || "",
+    apiKey: process.env.LIVEKIT_API_KEY || "",
+    apiSecret: process.env.LIVEKIT_API_SECRET || "",
+  },
   // Comma-separated list of allowed frontend origins, e.g. "http://localhost:5173,https://stayhealthy.vercel.app"
   clientOrigins: (process.env.CLIENT_ORIGIN || "http://localhost:5173")
     .split(",")

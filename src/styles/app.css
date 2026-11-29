@@ -354,3 +354,18 @@ textarea.input { resize: vertical; min-height: 110px; }
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Inline "are you sure" ---------- */
+.cancel-confirm {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-wash);
+  font-size: var(--step--1);
+}
+.cancel-confirm > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+
+.badge-plain { text-transform: none; }

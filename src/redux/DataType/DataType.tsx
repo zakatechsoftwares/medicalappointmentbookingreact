@@ -9,6 +9,7 @@ export interface DoctorType {
   workingDays: number[];
   ratings: number;
   ratingCount: number;
+  offersVideo: boolean;
 }
 
 export interface SlotType {
@@ -36,6 +37,15 @@ export interface ReviewType {
 // Same values as the EMR (lower-cased). "pending" = booked online, awaiting the clinic's confirmation.
 export type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancelled";
 
+export type VisitType = "in_person" | "video";
+
+export interface VideoJoinResponse {
+  serverUrl: string; // LiveKit project URL (wss://…)
+  token: string;
+  doctorName?: string;
+  patientName?: string;
+}
+
 export const isActiveBooking = (b: { status: AppointmentStatus }) =>
   b.status === "pending" || b.status === "confirmed";
 
@@ -50,6 +60,10 @@ export interface BookingType {
   timeSlot: string; // HH:MM
   status: AppointmentStatus;
   reason: string;
+  visitType: VisitType;
+  videoConsented: boolean;
+  videoOpensAt?: string; // ISO instant, video visits only
+  videoClosesAt?: string;
   createdAt: string;
 }
 
@@ -60,6 +74,7 @@ export interface NewBookingType {
   date: string;
   timeSlot: string;
   reason?: string;
+  visitType?: VisitType;
 }
 
 // --------------------------- Medical report ---------------------------
@@ -77,7 +92,10 @@ export interface UserType {
   name: string;
   email: string;
   phone: string;
-  role: string;
+  /** patient books visits; doctor sees their own patients; admin is the front desk */
+  role: "patient" | "doctor" | "admin";
+  /** For doctor accounts: the doctor profile they are */
+  doctorId: string | null;
   createdAt: string;
   updatedAt: string;
 }

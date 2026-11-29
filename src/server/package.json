@@ -8,7 +8,7 @@
     "dev": "nodemon index.js",
     "migrate": "node migrate.js",
     "seed": "node seed.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
     "build": "npm install --prefix ../../ && npm run build --prefix ../../ && npm install"
   },
   "keywords": [],
@@ -23,6 +23,7 @@
     "express-validator": "^7.3.2",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
+    "livekit-server-sdk": "^2.20.1",
     "pg": "^8.23.1"
   },
   "type": "module",
