@@ -10,6 +10,9 @@ import appointmentsRouter from "./routes/appointments.js";
 import reviewsRouter from "./routes/reviews.js";
 import clinicRouter from "./routes/clinic.js";
 import { createVideoService } from "./services/video.js";
+import { createNinService } from "./services/nin.js";
+import doctorApplicationRouter from "./routes/doctorApplication.js";
+import applicationReviewRouter from "./routes/applicationReview.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -17,6 +20,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export function createApp(config, db) {
   const app = express();
   const video = createVideoService(config.livekit);
+  const nin = createNinService({ ...config.dojah, fetchImpl: config.ninFetch });
 
   app.disable("x-powered-by");
   // Behind Vercel/Railway proxies: needed so rate limiting sees the real client IP
@@ -46,6 +50,8 @@ export function createApp(config, db) {
   app.use("/api/auth", authRouter(config, db));
   app.use("/api/doctors", doctorsRouter(config, db));
   app.use("/api/appointments", appointmentsRouter(config, db, video));
+  app.use("/api/doctor-application", doctorApplicationRouter(config, db, nin));
+  app.use("/api/clinic/applications", applicationReviewRouter(config, db));
   app.use("/api/clinic", clinicRouter(config, db, video));
   app.use("/api/reviews", reviewsRouter(config, db));
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));

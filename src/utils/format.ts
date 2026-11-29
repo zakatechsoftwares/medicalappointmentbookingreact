@@ -31,3 +31,7 @@ export function formatWorkingDays(days: number[]) {
   }
   return sorted.map((d) => DAY_NAMES[d]).join(", ");
 }
+
+const fullDateFmt = new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", year: "numeric" });
+/** "14 Jun 1988": for birthdays and licence expiry, where the year matters */
+export const formatFullDate = (d: string) => fullDateFmt.format(new Date(`${d.slice(0, 10)}T00:00`));

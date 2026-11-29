@@ -7,7 +7,7 @@ import DoctorAvatar from "../../ui/DoctorAvatar";
 import { StarRating } from "../../ui/Stars";
 import Sheet from "../../ui/Sheet";
 import BookingFlow from "../AppointmentFormIC/AppointmentFormIC";
-import { formatDate, formatFee, formatTime, formatWorkingDays } from "../../utils/format";
+import { formatDate, formatFullDate, formatFee, formatTime, formatWorkingDays } from "../../utils/format";
 
 /** One doctor in the results list, with the booking sheet behind the button. */
 const DoctorCardIC: React.FC<{ doctor: DoctorType }> = ({ doctor }) => {
@@ -33,8 +33,23 @@ const DoctorCardIC: React.FC<{ doctor: DoctorType }> = ({ doctor }) => {
     <div className="doctor-row">
       <DoctorAvatar name={doctor.name} speciality={doctor.speciality} />
       <div>
-        <h2>{doctor.name}</h2>
+        <h2 className="doctor-row-name">
+          {doctor.name}
+          {doctor.verified && (
+            <span
+              className="verified-tag"
+              title={`MDCN ${doctor.mdcnNumber ?? ""} : licence checked, valid to ${doctor.licenceExpiresOn ? formatFullDate(doctor.licenceExpiresOn) : ""}`}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" fill="currentColor" />
+                <path d="m8.5 12 2.5 2.5 4.5-5" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              MDCN verified
+            </span>
+          )}
+        </h2>
         <p className="doctor-row-spec">{doctor.speciality}</p>
+        {doctor.bio && <p className="doctor-row-bio">{doctor.bio}</p>}
         <ul className="doctor-row-facts">
           <li>
             <StarRating value={doctor.ratings} count={doctor.ratingCount} />

@@ -8,6 +8,7 @@ import {
   isValidDateString,
   MAX_DAYS_AHEAD,
   videoWindow,
+  BOOKABLE_DOCTOR_SQL,
 } from "../utils/time.js";
 import { isUuid, toPublicAppointment } from "../utils/mappers.js";
 
@@ -73,7 +74,7 @@ export default function appointmentsRouter(config, db, video) {
       const isVideo = req.body.visitType === "video";
       try {
         const { rows: doctors } = await db.query(
-          `SELECT * FROM booking.doctors WHERE "id" = $1 AND "isActive"`,
+          `SELECT * FROM booking.doctors WHERE "id" = $1 AND ${BOOKABLE_DOCTOR_SQL}`,
           [doctorId]
         );
         const doctor = doctors[0];

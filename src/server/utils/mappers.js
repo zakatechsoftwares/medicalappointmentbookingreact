@@ -42,6 +42,11 @@ export function toPublicDoctor(row) {
     ratings: Math.round(row.ratingAverage * 10) / 10,
     ratingCount: row.ratingCount,
     offersVideo: row.offersVideo,
+    bio: row.bio || "",
+    // Shown to patients: checked with MDCN, and until when the licence runs
+    verified: Boolean(row.verifiedAt),
+    mdcnNumber: row.verifiedAt ? row.mdcnNumber : null,
+    licenceExpiresOn: row.verifiedAt ? row.licenceExpiresOn : null,
   };
 }
 

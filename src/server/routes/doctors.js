@@ -1,5 +1,5 @@
 import express from "express";
-import { dayOfWeek, isPast, isValidDateString } from "../utils/time.js";
+import { BOOKABLE_DOCTOR_SQL, dayOfWeek, isPast, isValidDateString } from "../utils/time.js";
 import { isUuid, toPublicDoctor, toPublicReview } from "../utils/mappers.js";
 
 export default function doctorsRouter(_config, db) {
@@ -8,7 +8,7 @@ export default function doctorsRouter(_config, db) {
   // GET /api/doctors?speciality=Dentist&search=ade
   router.get("/", async (req, res, next) => {
     try {
-      const where = [`"isActive"`];
+      const where = [BOOKABLE_DOCTOR_SQL];
       const params = [];
       if (typeof req.query.speciality === "string" && req.query.speciality) {
         params.push(req.query.speciality);
@@ -34,7 +34,7 @@ export default function doctorsRouter(_config, db) {
   router.get("/specialities", async (_req, res, next) => {
     try {
       const { rows } = await db.query(
-        `SELECT DISTINCT "speciality" FROM booking.doctors WHERE "isActive" ORDER BY 1`
+        `SELECT DISTINCT "speciality" FROM booking.doctors WHERE ${BOOKABLE_DOCTOR_SQL} ORDER BY 1`
       );
       return res.json(rows.map((r) => r.speciality));
     } catch (error) {
@@ -48,7 +48,7 @@ export default function doctorsRouter(_config, db) {
   });
 
   const findDoctor = async (id) => {
-    const { rows } = await db.query(`SELECT * FROM booking.doctors WHERE "id" = $1 AND "isActive"`, [id]);
+    const { rows } = await db.query(`SELECT * FROM booking.doctors WHERE "id" = $1 AND ${BOOKABLE_DOCTOR_SQL}`, [id]);
     return rows[0];
   };
 
