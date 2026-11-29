@@ -2,6 +2,8 @@ import express from "express";
 import crypto from "crypto";
 import { PaymentServiceError } from "../services/payments.js";
 import { paymentAfterCancel, releaseExpiredHolds } from "../utils/payments.js";
+import { NOTE_STATUS_SQL, toNoteJson } from "../utils/notes.js";
+import { renderPrescriptionPdf } from "../services/prescriptionPdf.js";
 import { body, validationResult } from "express-validator";
 import { requireAuth, sendValidationErrors } from "../middleware/auth.js";
 import {
@@ -20,7 +22,8 @@ const PHONE_REGEX = /^(\+234\d{10}|0\d{10})$/;
 // Appointment columns plus the doctor's name and speciality
 const SELECT_WITH_DOCTOR = `
   SELECT a.*, d."title" AS "doctorTitle", d."firstName" AS "doctorFirstName",
-         d."lastName" AS "doctorLastName", d."speciality" AS "doctorSpeciality"
+         d."lastName" AS "doctorLastName", d."speciality" AS "doctorSpeciality",
+         ${NOTE_STATUS_SQL}
   FROM booking.appointments a
   JOIN booking.doctors d ON d."id" = a."doctorId"`;
 
@@ -189,6 +192,58 @@ export default function appointmentsRouter(config, db, video, payments = null) {
       );
       // No room to delete: a cancelled visit simply never gets another join token
       return res.json(toPublicAppointment(await findOwn(req.params.id, req.userId)));
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  const signedNote = async (appointmentId) =>
+    (
+      await db.query(
+        `SELECT n.*, d."title", d."firstName", d."lastName", d."speciality", d."mdcnNumber"
+         FROM booking.consultation_notes n JOIN booking.doctors d ON d."id" = n."doctorId"
+         WHERE n."appointmentId" = $1 AND n."signedAt" IS NOT NULL`,
+        [appointmentId]
+      )
+    ).rows[0] || null;
+
+  // GET /api/appointments/:id/summary — the doctor's signed note for your visit
+  router.get("/:id/summary", async (req, res, next) => {
+    try {
+      if (!isUuid(req.params.id)) return res.status(404).json({ error: "Visit summary not found" });
+      const appt = await findOwn(req.params.id, req.userId);
+      const note = appt && (await signedNote(appt.id));
+      if (!note) return res.status(404).json({ error: "Your doctor hasn't written a summary for this visit yet" });
+      return res.json({
+        appointment: toPublicAppointment(appt),
+        doctor: { name: `${note.title} ${note.firstName} ${note.lastName}`, speciality: note.speciality, mdcnNumber: note.mdcnNumber },
+        note: toNoteJson(note),
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // GET /api/appointments/:id/prescription — the prescription as a PDF
+  router.get("/:id/prescription", async (req, res, next) => {
+    try {
+      if (!isUuid(req.params.id)) return res.status(404).json({ error: "Prescription not found" });
+      const appt = await findOwn(req.params.id, req.userId);
+      const note = appt && (await signedNote(appt.id));
+      if (!note?.rxCode) return res.status(404).json({ error: "There's no prescription for this visit" });
+      const pdf = await renderPrescriptionPdf({
+        doctor: note,
+        patient: { name: appt.patientName, phone: appt.phoneNumber },
+        note,
+        visitDate: appt.date,
+        verifyUrl: `${returnOrigin(req, config)}/verify/${note.rxCode}`,
+      });
+      res.set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="prescription-${note.rxCode}.pdf"`,
+        "Cache-Control": "private, no-store",
+      });
+      return res.send(pdf);
     } catch (error) {
       return next(error);
     }

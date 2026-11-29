@@ -34,7 +34,9 @@ export default function DoctorVisitPage() {
       >
         <p className="notice notice-info">
           {isDoctor
-            ? "You join as the host. When you're done, mark the visit as seen."
+            ? <>You join as the host. During or after the call,{" "}
+                <a href={`/clinic/notes/${id}`} target="_blank" rel="noreferrer">write the consultation note</a> (opens in a new
+                tab, so the call keeps running). Signing it marks the visit as seen.</>
             : "You join under your own name as clinic staff, for example to help with a connection problem. The doctor joins from their own account."}
         </p>
       </VideoRoom>

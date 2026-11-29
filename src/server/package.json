@@ -25,7 +25,9 @@
     "jsonwebtoken": "^9.0.3",
     "livekit-server-sdk": "^2.20.1",
     "multer": "^2.5.0",
-    "pg": "^8.23.1"
+    "pdfkit": "^0.15.2",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
   },
   "type": "module",
   "devDependencies": {

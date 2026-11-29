@@ -5,12 +5,14 @@ import { fullName, isUuid, toClinicAppointment, toPublicDoctor } from "../utils/
 import { isValidDateString, nowInClinic, videoWindow } from "../utils/time.js";
 import { videoJoinProblem } from "./appointments.js";
 import { paymentAfterCancel, releaseExpiredHolds } from "../utils/payments.js";
+import { NOTE_STATUS_SQL, cleanMedicines, missingForSign, newRxCode, toNoteJson } from "../utils/notes.js";
 
 // Appointment + doctor + the account that booked it
 const SELECT_FOR_DESK = `
   SELECT a.*, d."title" AS "doctorTitle", d."firstName" AS "doctorFirstName",
          d."lastName" AS "doctorLastName", d."speciality" AS "doctorSpeciality",
-         u."firstName" AS "userFirstName", u."lastName" AS "userLastName", u."email" AS "userEmail"
+         u."firstName" AS "userFirstName", u."lastName" AS "userLastName", u."email" AS "userEmail",
+         ${NOTE_STATUS_SQL}
   FROM booking.appointments a
   JOIN booking.doctors d ON d."id" = a."doctorId"
   JOIN booking.portal_users u ON u."id" = a."userId"`;
@@ -41,6 +43,104 @@ export default function clinicRouter(config, db, video, payments = null) {
     const { rows } = await db.query(`${SELECT_FOR_DESK} WHERE ${where}`, params);
     return rows[0] || null;
   };
+
+  /* ---------- Consultation notes (the appointment's own doctor only) ---------- */
+  const doctorOnly = (req, res, next) =>
+    req.staff.role === "DOCTOR" && req.staff.doctorId
+      ? next()
+      : res.status(403).json({ error: "Only the patient's doctor can read or write consultation notes" });
+  const loadNote = async (appointmentId) =>
+    (await db.query(`SELECT * FROM booking.consultation_notes WHERE "appointmentId" = $1`, [appointmentId])).rows[0] || null;
+  const noteProblem = (appt) => {
+    if (appt.status === "CANCELLED") return "This appointment was cancelled";
+    if (appt.date > nowInClinic().date) return "You can write the note on the day of the visit";
+    return null;
+  };
+
+  // GET /api/clinic/appointments/:id/note
+  router.get("/appointments/:id/note", doctorOnly, async (req, res, next) => {
+    try {
+      const appt = await findVisible(req, req.params.id);
+      if (!appt) return res.status(404).json({ error: "Appointment not found" });
+      return res.json({ appointment: toClinicAppointment(appt), note: toNoteJson(await loadNote(appt.id)) });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // PUT /api/clinic/appointments/:id/note — save a draft
+  router.put(
+    "/appointments/:id/note",
+    doctorOnly,
+    [
+      body("complaint").optional().isString().isLength({ max: 2000 }).withMessage("Keep the complaint under 2,000 characters"),
+      body("findings").optional().isString().isLength({ max: 4000 }).withMessage("Keep the findings under 4,000 characters"),
+      body("diagnosis").optional().isString().isLength({ max: 500 }).withMessage("Keep the diagnosis under 500 characters"),
+      body("plan").optional().isString().isLength({ max: 4000 }).withMessage("Keep the plan under 4,000 characters"),
+      body("followUp").optional().isString().isLength({ max: 300 }).withMessage("Keep the follow-up under 300 characters"),
+    ],
+    async (req, res, next) => {
+      const result = validationResult(req);
+      if (!result.isEmpty()) return sendValidationErrors(res, result);
+      try {
+        const appt = await findVisible(req, req.params.id);
+        if (!appt) return res.status(404).json({ error: "Appointment not found" });
+        const problem = noteProblem(appt);
+        if (problem) return res.status(409).json({ error: problem });
+        const existing = await loadNote(appt.id);
+        if (existing?.signedAt) return res.status(409).json({ error: "This note is signed and can't be changed" });
+        const { medicines, error } = cleanMedicines(req.body.medicines);
+        if (error) return res.status(400).json({ error });
+        const t = (k) => (typeof req.body[k] === "string" ? req.body[k].trim() : "");
+        const { rows } = await db.query(
+          `INSERT INTO booking.consultation_notes
+             ("appointmentId","doctorId","complaint","findings","diagnosis","plan","followUp","medicines")
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+           ON CONFLICT ("appointmentId") DO UPDATE SET
+             "complaint"=EXCLUDED."complaint","findings"=EXCLUDED."findings","diagnosis"=EXCLUDED."diagnosis",
+             "plan"=EXCLUDED."plan","followUp"=EXCLUDED."followUp","medicines"=EXCLUDED."medicines","updatedAt"=now()
+           WHERE booking.consultation_notes."signedAt" IS NULL
+           RETURNING *`,
+          [appt.id, req.staff.doctorId, t("complaint"), t("findings"), t("diagnosis"), t("plan"), t("followUp"), JSON.stringify(medicines)]
+        );
+        if (!rows[0]) return res.status(409).json({ error: "This note is signed and can't be changed" });
+        return res.json({ note: toNoteJson(rows[0]) });
+      } catch (error) {
+        return next(error);
+      }
+    }
+  );
+
+  // POST /api/clinic/appointments/:id/note/sign — lock the note and send it to the patient
+  router.post("/appointments/:id/note/sign", doctorOnly, async (req, res, next) => {
+    try {
+      const appt = await findVisible(req, req.params.id);
+      if (!appt) return res.status(404).json({ error: "Appointment not found" });
+      const problem = noteProblem(appt);
+      if (problem) return res.status(409).json({ error: problem });
+      const note = await loadNote(appt.id);
+      if (!note) return res.status(400).json({ error: "Save the note first" });
+      if (note.signedAt) return res.status(409).json({ error: "This note is already signed" });
+      const missing = missingForSign(note);
+      if (missing.length) return res.status(400).json({ error: `Before signing, add ${missing.join("; ")}`, missing });
+
+      const { rows } = await db.query(
+        `UPDATE booking.consultation_notes SET "signedAt" = now(), "rxCode" = $2, "updatedAt" = now()
+         WHERE "id" = $1 AND "signedAt" IS NULL RETURNING *`,
+        [note.id, note.medicines.length ? newRxCode() : null]
+      );
+      if (!rows[0]) return res.status(409).json({ error: "This note is already signed" });
+      // Signing the note finishes the visit
+      await db.query(
+        `UPDATE booking.appointments SET "status" = 'COMPLETED', "updatedAt" = now()
+         WHERE "id" = $1 AND "status" IN ('PENDING', 'CONFIRMED')`,
+        [appt.id]
+      );
+      return res.json({ appointment: toClinicAppointment(await findVisible(req, appt.id)), note: toNoteJson(rows[0]) });
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   // GET /api/clinic/me — who is using the desk
   router.get("/me", (req, res) => res.json(req.staff));

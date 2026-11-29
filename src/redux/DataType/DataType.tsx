@@ -71,6 +71,8 @@ export interface BookingType {
   videoClosesAt?: string;
   payment?: PaymentInfo;
   cancelReason?: string | null;
+  /** The doctor has signed a visit summary */
+  hasSummary?: boolean;
   createdAt: string;
 }
 

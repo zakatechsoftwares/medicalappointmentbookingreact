@@ -92,6 +92,15 @@ With `FLW_SECRET_KEY` set, fees are paid through Flutterwave's checkout (card, b
 
 Test mode card: 5531 8866 5214 2950, expiry 09/32, CVV 564, PIN 3310, OTP 12345.
 
+### Consultation notes and prescriptions
+
+After a visit, the doctor opens **Write note** (or follows the link from the video call) and records the complaint, history and examination, diagnosis, plan, medicines (drug, dose, route, how often, how long) and follow-up.
+
+- Drafts are private to the doctor. **Sign and send** locks the note and marks the visit as seen.
+- The patient then sees **Visit summary** in My appointments, and can download the prescription as a PDF.
+- Each prescription has a number and a QR code. Pharmacists scan it to open `/verify/<number>`, which confirms the doctor (with MDCN number), the date, the medicines and the patient's initials. It never shows the patient's full name, phone number or diagnosis.
+- The front desk can't read clinical notes; only the patient's own doctor and the patient can.
+
 ### Doctor verification
 
 Doctors apply at **/join-as-doctor**:
@@ -149,6 +158,11 @@ UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'frontdesk@exam
 | POST | `/api/payments/webhook` | `verif-hash` | Flutterwave's payment notifications |
 | PATCH | `/api/clinic/appointments/:id/payment` | front desk | `{ status: "paid", method: "cash" \| "pos" \| "transfer" }` or `{ status: "refunded" }` |
 | GET | `/api/clinic/refunds` | front desk | Paid bookings that were cancelled |
+| GET / PUT | `/api/clinic/appointments/:id/note` | the visit's doctor | Read / save a draft note `{ complaint, findings, diagnosis, plan, followUp, medicines[] }` |
+| POST | `/api/clinic/appointments/:id/note/sign` | the visit's doctor | Sign: locks the note, issues the prescription number, completes the visit |
+| GET | `/api/appointments/:id/summary` | ✓ | Your signed visit summary |
+| GET | `/api/appointments/:id/prescription` | ✓ | Your prescription (PDF) |
+| GET | `/api/prescriptions/:code` | – | Public prescription check (for pharmacists) |
 | GET | `/api/reviews/mine` | ✓ | Reviews you've written |
 | POST | `/api/reviews` | ✓ | Add/update a review `{ doctorId, rating, comment }` |
 
