@@ -117,3 +117,12 @@
 .review-history { list-style: none; margin: 0; padding: 0; }
 .review-history li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
 .review-history-note { display: block; color: var(--ink-soft); margin-top: 2px; }
+
+/* ---------- Payments on the desk ---------- */
+.badge-cancelled-plain { background: var(--danger-wash); color: #7d2519; }
+.desk-pay { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.refunds { margin-bottom: var(--space-5); border-left: 6px solid var(--danger); }
+.refunds h2 { font-size: var(--step-1); margin: 0 0 var(--space-1); }
+.refunds > .list { margin-top: var(--space-3); }
+.refund-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) 0; }
+.refund-row p { margin: 2px 0 0; }

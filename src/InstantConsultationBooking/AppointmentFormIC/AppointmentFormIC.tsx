@@ -11,6 +11,7 @@ import DoctorAvatar from "../../ui/DoctorAvatar";
 import ClinicCard from "../../ui/ClinicCard";
 import { downloadCalendarFile } from "../../utils/calendar";
 import { formatFee, formatLongDate, formatTime, toDateInput } from "../../utils/format";
+import { startPayment } from "../../utils/payments";
 
 interface Props {
   doctor: DoctorType;
@@ -26,8 +27,9 @@ const PHONE_RE = /^(\+234\d{10}|0\d{10})$/;
 export default function BookingFlow({ doctor, onClose }: Props) {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
-  const { video: videoAvailable } = useAppConfig();
+  const { video: videoAvailable, payments: paymentsOn, paymentsTestMode } = useAppConfig();
   const canVideo = videoAvailable && doctor.offersVideo;
+  const paysOnline = Boolean(paymentsOn) && doctor.consultationFee > 0;
 
   const days = useMemo(() => {
     const today = new Date();
@@ -46,6 +48,8 @@ export default function BookingFlow({ doctor, onClose }: Props) {
   const [phone, setPhone] = useState(user?.phone ?? "");
   const [reason, setReason] = useState("");
   const [visitType, setVisitType] = useState<VisitType>("in_person");
+  const [payAtClinic, setPayAtClinic] = useState(false);
+  const [payProblem, setPayProblem] = useState("");
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -95,6 +99,9 @@ export default function BookingFlow({ doctor, onClose }: Props) {
     ? "Enter a Nigerian number, like 08012345678 or +2348012345678"
     : "";
 
+  const isVideo = canVideo && visitType === "video";
+  const payNow = paysOnline && (isVideo || !payAtClinic);
+
   const submit = async () => {
     setSubmitting(true);
     setError("");
@@ -108,8 +115,17 @@ export default function BookingFlow({ doctor, onClose }: Props) {
           timeSlot,
           reason: reason.trim(),
           visitType: canVideo ? visitType : "in_person",
+          payAtClinic: isVideo ? false : payAtClinic,
         })
       ).unwrap();
+      if (result.payment?.status === "unpaid") {
+        try {
+          await startPayment(result.id); // leaves for Flutterwave
+          return;
+        } catch (e) {
+          setPayProblem(errorMessage(e));
+        }
+      }
       setBooked(result);
     } catch (e) {
       setError(String(e));
@@ -127,6 +143,12 @@ export default function BookingFlow({ doctor, onClose }: Props) {
   if (booked) {
     return (
       <div className="booking-done">
+        {payProblem && (
+          <div className="notice notice-error" role="alert">
+            Your time is held, but the payment page didn't open: {payProblem}. Pay from My appointments
+            within 30 minutes to keep it.
+          </div>
+        )}
         <div className="notice notice-success" role="status">
           {booked.visitType === "video" ? (
             <>
@@ -136,7 +158,8 @@ export default function BookingFlow({ doctor, onClose }: Props) {
           ) : (
             <>
               <strong>You're booked.</strong> The clinic will confirm shortly. Show this card at the
-              front desk when you arrive.
+              front desk when you arrive
+              {booked.payment?.status === "pay_at_clinic" ? `, and pay ${formatFee(booked.payment.amount)} there` : ""}.
             </>
           )}
         </div>
@@ -396,18 +419,53 @@ export default function BookingFlow({ doctor, onClose }: Props) {
             </div>
             {doctor.consultationFee > 0 && (
               <div>
-                <dt>{visitType === "video" && canVideo ? "Fee" : "Fee, paid at the clinic"}</dt>
+                <dt>Fee</dt>
                 <dd>{formatFee(doctor.consultationFee)}</dd>
               </div>
             )}
           </dl>
-          <p className="muted small">You can cancel from My appointments any time before your visit.</p>
+
+          {paysOnline && !isVideo && (
+            <fieldset className="pay-choice">
+              <legend className="booking-label">How will you pay?</legend>
+              <label className="pay-option">
+                <input type="radio" name="pay" checked={!payAtClinic} onChange={() => setPayAtClinic(false)} />
+                <span>
+                  <strong>Pay now</strong>
+                  <span className="muted small">Card, bank transfer or USSD. Skip the queue at the desk.</span>
+                </span>
+              </label>
+              <label className="pay-option">
+                <input type="radio" name="pay" checked={payAtClinic} onChange={() => setPayAtClinic(true)} />
+                <span>
+                  <strong>Pay at the clinic</strong>
+                  <span className="muted small">Cash, POS or transfer at the front desk.</span>
+                </span>
+              </label>
+            </fieldset>
+          )}
+          {paysOnline && isVideo && (
+            <p className="small">Video calls are paid online before the call, by card, bank transfer or USSD.</p>
+          )}
+          {payNow && paymentsTestMode && (
+            <p className="notice notice-info small">
+              Test mode: no real money is taken. On the payment page use the test card 5531 8866 5214 2950,
+              expiry 09/32, CVV 564, PIN 3310, OTP 12345.
+            </p>
+          )}
+          <p className="muted small">
+            {payNow
+              ? "We hold your time for 30 minutes while you pay. Cancel later and the clinic refunds you."
+              : "You can cancel from My appointments any time before your visit."}
+          </p>
           <div className="booking-actions">
             <button type="button" className="btn btn-quiet" onClick={() => setStep(1)} disabled={submitting}>
               Back
             </button>
             <button type="button" className="btn btn-primary" onClick={submit} disabled={submitting}>
-              {submitting ? "Booking…" : "Book appointment"}
+              {submitting
+                ? payNow ? "Opening payment…" : "Booking…"
+                : payNow ? `Book and pay ${formatFee(doctor.consultationFee)}` : "Book appointment"}
             </button>
           </div>
         </>

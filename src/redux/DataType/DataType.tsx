@@ -69,7 +69,18 @@ export interface BookingType {
   videoConsented: boolean;
   videoOpensAt?: string; // ISO instant, video visits only
   videoClosesAt?: string;
+  payment?: PaymentInfo;
+  cancelReason?: string | null;
   createdAt: string;
+}
+
+export type PaymentStatus = "not_required" | "unpaid" | "pay_at_clinic" | "paid" | "refund_due" | "refunded";
+export interface PaymentInfo {
+  status: PaymentStatus;
+  amount: number;
+  paidAt: string | null;
+  /** Unpaid online bookings are released at this moment */
+  holdExpiresAt: string | null;
 }
 
 export interface NewBookingType {
@@ -80,6 +91,8 @@ export interface NewBookingType {
   timeSlot: string;
   reason?: string;
   visitType?: VisitType;
+  /** In-person visits only: pay at the front desk instead of online */
+  payAtClinic?: boolean;
 }
 
 // --------------------------- Medical report ---------------------------

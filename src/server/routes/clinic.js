@@ -4,6 +4,7 @@ import { requireAuth, requireStaff, sendValidationErrors } from "../middleware/a
 import { fullName, isUuid, toClinicAppointment, toPublicDoctor } from "../utils/mappers.js";
 import { isValidDateString, nowInClinic, videoWindow } from "../utils/time.js";
 import { videoJoinProblem } from "./appointments.js";
+import { paymentAfterCancel, releaseExpiredHolds } from "../utils/payments.js";
 
 // Appointment + doctor + the account that booked it
 const SELECT_FOR_DESK = `
@@ -19,7 +20,7 @@ const SELECT_FOR_DESK = `
  * - Front desk (ADMIN): every doctor's bookings, and manages doctor accounts.
  * - Doctors (DOCTOR): only their own bookings, and host their own video calls.
  */
-export default function clinicRouter(config, db, video) {
+export default function clinicRouter(config, db, video, payments = null) {
   const router = express.Router();
   router.use(requireAuth(config.jwtSecret), requireStaff(db));
 
@@ -49,6 +50,7 @@ export default function clinicRouter(config, db, video) {
     try {
       const date = typeof req.query.date === "string" ? req.query.date : nowInClinic().date;
       if (!isValidDateString(date)) return res.status(400).json({ error: "Pick a valid date" });
+      await releaseExpiredHolds(db);
       const params = [date];
       let where = `a."date" = $1`;
       if (req.staff.doctorId) {
@@ -84,8 +86,11 @@ export default function clinicRouter(config, db, video) {
             .json({ error: `A ${appt.status.toLowerCase()} appointment can't be marked ${req.body.status}` });
         }
         await db.query(
-          `UPDATE booking.appointments SET "status" = $2, "updatedAt" = now() WHERE "id" = $1`,
-          [appt.id, nextStatus]
+          `UPDATE booking.appointments SET "status" = $2::booking."AppointmentStatus", "updatedAt" = now(),
+             "paymentStatus" = CASE WHEN $2::text = 'CANCELLED' THEN $3::booking."PaymentStatus" ELSE "paymentStatus" END,
+             "cancelReason" = CASE WHEN $2::text = 'CANCELLED' THEN 'Cancelled by the clinic' ELSE "cancelReason" END
+           WHERE "id" = $1`,
+          [appt.id, nextStatus, paymentAfterCancel(appt.paymentStatus)]
         );
         return res.json(toClinicAppointment(await findVisible(req, appt.id)));
       } catch (error) {
@@ -93,6 +98,56 @@ export default function clinicRouter(config, db, video) {
       }
     }
   );
+
+  // PATCH /api/clinic/appointments/:id/payment  { status: "paid" | "refunded", method? }
+  // Front desk: record cash/POS/transfer at the clinic, or that a refund has been sent.
+  router.patch(
+    "/appointments/:id/payment",
+    adminOnly,
+    [
+      body("status", "Choose paid or refunded").isIn(["paid", "refunded"]),
+      body("method").optional({ values: "falsy" }).isIn(["cash", "pos", "transfer"]).withMessage("Choose cash, POS or transfer"),
+    ],
+    async (req, res, next) => {
+      const result = validationResult(req);
+      if (!result.isEmpty()) return sendValidationErrors(res, result);
+      try {
+        const appt = await findVisible(req, req.params.id);
+        if (!appt) return res.status(404).json({ error: "Appointment not found" });
+        if (req.body.status === "paid") {
+          if (!["PAY_AT_CLINIC", "UNPAID"].includes(appt.paymentStatus) || appt.status === "CANCELLED") {
+            return res.status(409).json({ error: "This appointment has nothing to pay" });
+          }
+          await db.query(
+            `UPDATE booking.appointments SET "paymentStatus" = 'PAID', "paidAt" = now(), "paidVia" = $2,
+               "holdExpiresAt" = NULL, "updatedAt" = now() WHERE "id" = $1`,
+            [appt.id, `clinic:${req.body.method || "cash"}`]
+          );
+        } else {
+          if (appt.paymentStatus !== "REFUND_DUE") return res.status(409).json({ error: "No refund is due on this appointment" });
+          await db.query(
+            `UPDATE booking.appointments SET "paymentStatus" = 'REFUNDED', "updatedAt" = now() WHERE "id" = $1`,
+            [appt.id]
+          );
+        }
+        return res.json(toClinicAppointment(await findVisible(req, appt.id)));
+      } catch (error) {
+        return next(error);
+      }
+    }
+  );
+
+  // GET /api/clinic/refunds — paid bookings that were cancelled and need money sent back
+  router.get("/refunds", adminOnly, async (_req, res, next) => {
+    try {
+      const { rows } = await db.query(
+        `${SELECT_FOR_DESK} WHERE a."paymentStatus" = 'REFUND_DUE' ORDER BY a."updatedAt" DESC`
+      );
+      return res.json(rows.map(toClinicAppointment));
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   // POST /api/clinic/appointments/:id/join — host token for the video call.
   // A doctor joins under their own name; front-desk staff join under theirs (not the doctor's).

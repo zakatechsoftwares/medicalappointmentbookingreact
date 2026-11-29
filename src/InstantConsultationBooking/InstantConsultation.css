@@ -238,3 +238,18 @@
   box-shadow: inset 0 0 0 1px var(--leaf);
 }
 .visit-option:has(input:focus-visible) { box-shadow: var(--focus); }
+
+/* How to pay */
+.pay-choice { border: 0; padding: 0; margin: var(--space-4) 0; display: grid; gap: var(--space-2); }
+.pay-option {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.pay-option:has(input:checked) { border-color: var(--leaf); background: var(--mint); }
+.pay-option input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--leaf); flex: none; }
+.pay-option > span { display: grid; gap: 2px; }

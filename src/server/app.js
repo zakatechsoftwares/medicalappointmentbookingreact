@@ -11,6 +11,8 @@ import reviewsRouter from "./routes/reviews.js";
 import clinicRouter from "./routes/clinic.js";
 import { createVideoService } from "./services/video.js";
 import { createNinService } from "./services/nin.js";
+import { createPaymentService } from "./services/payments.js";
+import paymentsRouter from "./routes/payments.js";
 import doctorApplicationRouter from "./routes/doctorApplication.js";
 import applicationReviewRouter from "./routes/applicationReview.js";
 
@@ -20,6 +22,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export function createApp(config, db) {
   const app = express();
   const video = createVideoService(config.livekit);
+  const payments = createPaymentService({ ...(config.flutterwave || {}), fetchImpl: config.paymentFetch });
   const nin = createNinService({ ...config.dojah, fetchImpl: config.ninFetch });
 
   app.disable("x-powered-by");
@@ -48,13 +51,16 @@ export function createApp(config, db) {
     }
   });
   // What the frontend may offer (no secrets)
-  app.get("/api/config", (_req, res) => res.json({ video: Boolean(video) }));
+  app.get("/api/config", (_req, res) =>
+    res.json({ video: Boolean(video), payments: Boolean(payments), paymentsTestMode: Boolean(payments?.isTest) })
+  );
   app.use("/api/auth", authRouter(config, db));
   app.use("/api/doctors", doctorsRouter(config, db));
-  app.use("/api/appointments", appointmentsRouter(config, db, video));
+  app.use("/api/appointments", appointmentsRouter(config, db, video, payments));
+  app.use("/api/payments", paymentsRouter(config, db, payments));
   app.use("/api/doctor-application", doctorApplicationRouter(config, db, nin));
   app.use("/api/clinic/applications", applicationReviewRouter(config, db));
-  app.use("/api/clinic", clinicRouter(config, db, video));
+  app.use("/api/clinic", clinicRouter(config, db, video, payments));
   app.use("/api/reviews", reviewsRouter(config, db));
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 

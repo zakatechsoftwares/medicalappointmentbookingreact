@@ -62,6 +62,9 @@ API (`src/server/.env`) — see `src/server/.env.example`:
 | `DOJAH_SELFIE` | no | `on` to make doctors take a live selfie that's matched to their NIN photo (Dojah charges more per check). Off by default |
 | `DOJAH_SELFIE_THRESHOLD` | no | Face-match score (0–100) needed to pass. Default `90`, Dojah's own default |
 | `NIN_HASH_KEY` | no | Secret used to fingerprint NINs so one NIN can't be used twice. Set it once and never change it; defaults to one derived from `JWT_SECRET` |
+| `FLW_SECRET_KEY` | no | Flutterwave secret key (dashboard → Settings → API keys). Turns on online payment of consultation fees. `FLWSECK_TEST-…` keys are free and take only test cards |
+| `FLW_SECRET_HASH` | no | Any long random string. Set the same value as the "Secret hash" under Flutterwave → Settings → Webhooks, with the webhook URL `https://<your-site>/api/payments/webhook` |
+| `PAYMENT_HOLD_MINUTES` | no | How long an unpaid booking holds its slot. Default `30` |
 | `APP_TIMEZONE` | no | Decides "today" for bookings. Default `Africa/Lagos` |
 | `PORT` | no | Default `8181` |
 
@@ -74,6 +77,19 @@ Frontend (`.env` in the project root, optional): `VITE_API_URL` — the API's UR
 | Patient | Anyone who signs up | Their own bookings |
 | Doctor | Applies at /join-as-doctor and is approved, or is given access on the Doctors page | Only their own patients; hosts their video calls |
 | Front desk (`ADMIN`) | Set in the database | Every doctor's bookings; manages doctor logins; reviews doctor applications |
+
+### Paying for consultations
+
+With `FLW_SECRET_KEY` set, fees are paid through Flutterwave's checkout (card, bank transfer or USSD):
+
+- **Video visits** are paid online when booking; the call can't start until it's paid.
+- **In-person visits**: the patient chooses to pay now, or at the front desk (cash, POS or transfer), which the desk records.
+- An unpaid online booking **holds its time for 30 minutes**, then the slot goes back to other patients. A payment that lands just after still gets the slot if it's free; otherwise it's marked for refund.
+- Every payment is **re-checked with Flutterwave** (status, amount, currency) before it counts; the browser's redirect is never trusted. A webhook settles payments for patients who closed the tab.
+- **Cancelled paid bookings** go on the desk's "Refunds to send" list until marked refunded.
+- Free consultations, and the whole app when no key is set, need no payment.
+
+Test mode card: 5531 8866 5214 2950, expiry 09/32, CVV 564, PIN 3310, OTP 12345.
 
 ### Doctor verification
 
@@ -104,7 +120,7 @@ UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'frontdesk@exam
 | GET | `/api/doctors/:id/slots?date=YYYY-MM-DD` | – | Free and taken slots for a day |
 | GET | `/api/doctors/:id/reviews` | – | A doctor's reviews |
 | GET | `/api/appointments` | ✓ | Your appointments |
-| POST | `/api/appointments` | ✓ | Book `{ doctorId, patientName, phoneNumber, date, timeSlot }` |
+| POST | `/api/appointments` | ✓ | Book `{ doctorId, patientName, phoneNumber, date, timeSlot, visitType?, payAtClinic? }` |
 | PATCH | `/api/appointments/:id/cancel` | ✓ | Cancel one of your appointments |
 | POST | `/api/appointments/:id/join` | ✓ | Get into your video visit `{ consent: true }` the first time → `{ serverUrl, token }` |
 | GET | `/api/config` | – | `{ video }`: whether video consultations are switched on |
@@ -127,6 +143,11 @@ UPDATE booking.portal_users SET "role" = 'ADMIN' WHERE "email" = 'frontdesk@exam
 | POST | `/api/clinic/applications/:id/approve` | front desk | Approve: lists the doctor and makes the account a doctor account |
 | POST | `/api/clinic/applications/:id/request-changes` | front desk | Send back `{ note }` |
 | POST | `/api/clinic/applications/:id/reject` | front desk | Decline `{ note }` |
+| POST | `/api/appointments/:id/pay` | ✓ | Start Flutterwave checkout → `{ link }` |
+| POST | `/api/payments/verify` | ✓ | After checkout `{ transactionId, txRef }` → `{ outcome }` |
+| POST | `/api/payments/webhook` | `verif-hash` | Flutterwave's payment notifications |
+| PATCH | `/api/clinic/appointments/:id/payment` | front desk | `{ status: "paid", method: "cash" \| "pos" \| "transfer" }` or `{ status: "refunded" }` |
+| GET | `/api/clinic/refunds` | front desk | Paid bookings that were cancelled |
 | GET | `/api/reviews/mine` | ✓ | Reviews you've written |
 | POST | `/api/reviews` | ✓ | Add/update a review `{ doctorId, rating, comment }` |
 
