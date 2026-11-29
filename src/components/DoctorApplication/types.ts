@@ -41,6 +41,8 @@ export interface DoctorApplication {
     last4: string | null;
     checkedAt: string | null;
     sandbox: boolean;
+    /** Checked by the built-in demo, not NIMC */
+    demo?: boolean;
     /** null when no selfie was taken */
     faceMatched: boolean | null;
     faceScore?: number | null;
@@ -62,6 +64,8 @@ export interface ApplicationResponse {
   application: DoctorApplication | null;
   ninCheckAvailable: boolean;
   ninSandbox: boolean;
+  /** The NIN check is a built-in demo: no real NIMC lookup */
+  ninDemo?: boolean;
   /** Doctors take a selfie that's matched to their NIN photo */
   selfieRequired?: boolean;
 }

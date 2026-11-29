@@ -11,6 +11,7 @@ import reviewsRouter from "./routes/reviews.js";
 import clinicRouter from "./routes/clinic.js";
 import { createVideoService } from "./services/video.js";
 import { createNinService } from "./services/nin.js";
+import { createDemoNinService } from "./services/ninDemo.js";
 import { createPaymentService } from "./services/payments.js";
 import paymentsRouter from "./routes/payments.js";
 import doctorApplicationRouter from "./routes/doctorApplication.js";
@@ -23,7 +24,9 @@ export function createApp(config, db) {
   const app = express();
   const video = createVideoService(config.livekit);
   const payments = createPaymentService({ ...(config.flutterwave || {}), fetchImpl: config.paymentFetch });
-  const nin = createNinService({ ...config.dojah, fetchImpl: config.ninFetch });
+  const nin =
+    createNinService({ ...config.dojah, fetchImpl: config.ninFetch }) ||
+    (config.ninDemo ? createDemoNinService({ selfie: true }) : null);
 
   app.disable("x-powered-by");
   // Behind Vercel/Railway proxies: needed so rate limiting sees the real client IP

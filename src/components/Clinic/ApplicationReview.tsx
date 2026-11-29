@@ -63,7 +63,11 @@ export default function ApplicationReview() {
             <strong>{NIN_LABELS[app.nin.status]}</strong>
             {app.nin.last4 && <>, ending <span className="num">{app.nin.last4}</span></>}
             {app.nin.checkedAt && <span className="muted">. Checked {when(app.nin.checkedAt)}</span>}
-            {app.nin.sandbox && <span className="muted"> (test mode)</span>}
+            {app.nin.demo ? (
+              <span className="demo-flag"> Demo check, not a real NIMC lookup</span>
+            ) : (
+              app.nin.sandbox && <span className="muted"> (test mode)</span>
+            )}
           </p>
           {app.nin.nameOnRecord && (
             <table className="review-compare">

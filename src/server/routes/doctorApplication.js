@@ -43,6 +43,7 @@ export default function doctorApplicationRouter(config, db, nin) {
       application: toApplicationJson(app, await loadDocuments(db, app.id), await loadEvents(db, app.id)),
       ninCheckAvailable: Boolean(nin),
       ninSandbox: Boolean(nin?.isSandbox),
+      ninDemo: Boolean(nin?.isDemo),
       selfieRequired: Boolean(nin?.selfieRequired),
     });
 
@@ -79,6 +80,7 @@ export default function doctorApplicationRouter(config, db, nin) {
           application: null,
           ninCheckAvailable: Boolean(nin),
           ninSandbox: Boolean(nin?.isSandbox),
+      ninDemo: Boolean(nin?.isDemo),
           selfieRequired: Boolean(nin?.selfieRequired),
         });
       }
@@ -285,26 +287,29 @@ export default function doctorApplicationRouter(config, db, nin) {
         if (nin.selfieRequired && !selfieBase64) {
           return res.status(400).json({ error: "Take a selfie so we can match your face to your NIN photo" });
         }
-        const hash = hashNin(number, config.ninHashKey);
+        // In demo mode everyone shares the same test NINs, so the "one NIN per doctor" rule
+        // is kept per application instead of across them
+        const hash = hashNin(nin.isDemo ? `demo:${app.id}:${number}` : number, config.ninHashKey);
         const { rows: taken } = await db.query(
           `SELECT 1 FROM booking.doctor_applications WHERE "ninHash" = $1 AND "id" <> $2`,
           [hash, app.id]
         );
         if (taken.length) return res.status(409).json({ error: "This NIN is already used on another application" });
 
-        let record;
-        try {
-          record = await nin.lookup(number, { selfieBase64 });
-        } catch (error) {
-          if (error instanceof NinServiceError) return res.status(error.status).json({ error: error.message });
-          throw error;
-        }
-
         const applicant = {
           firstName: app.firstName,
           lastName: app.lastName,
           dateOfBirth: app.dateOfBirth,
         };
+        let record;
+        try {
+          record = await nin.lookup(number, { selfieBase64, applicant });
+        } catch (error) {
+          if (error instanceof NinServiceError) return res.status(error.status).json({ error: error.message });
+          throw error;
+        }
+
+        
         const outcome = record ? compareWithRecord(applicant, record) : null;
         const face = record?.selfie ?? null;
         const faceOk = !nin.selfieRequired || Boolean(face?.matched);
@@ -341,6 +346,7 @@ export default function doctorApplicationRouter(config, db, nin) {
     application: toApplicationJson(app, await loadDocuments(db, app.id), await loadEvents(db, app.id)),
     ninCheckAvailable: Boolean(nin),
     ninSandbox: Boolean(nin?.isSandbox),
+      ninDemo: Boolean(nin?.isDemo),
     selfieRequired: Boolean(nin?.selfieRequired),
   });
 

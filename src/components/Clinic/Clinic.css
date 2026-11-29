@@ -126,3 +126,6 @@
 .refunds > .list { margin-top: var(--space-3); }
 .refund-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) 0; }
 .refund-row p { margin: 2px 0 0; }
+
+/* Marks results from the built-in demo NIN check */
+.demo-flag { display: inline-block; margin-left: var(--space-2); padding: 1px 8px; border-radius: 999px; background: var(--marigold-wash); color: #5c3804; font-size: var(--step--1); font-weight: 700; }

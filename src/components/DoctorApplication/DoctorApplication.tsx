@@ -481,12 +481,14 @@ function NinStep({ data, onChange, onNext, onEditDetails }: { data: ApplicationR
         <div className="notice notice-success" role="status">
           NIN ending <span className="num">{app.nin.last4}</span> matches your details
           {app.nin.faceMatched ? ", and your selfie matches your NIN photo" : ""}.
+          {data.ninDemo && " (Demo check: no real NIMC lookup was made.)"}
         </div>
       )}
       {check?.status === "matched" && (
         <div className="notice notice-success" role="status">
           Matched. Your name and date of birth agree with NIMC's record
           {check.faceMatches ? ", and your face matches your NIN photo" : ""}.
+          {data.ninDemo && " (Demo check: no real NIMC lookup was made.)"}
         </div>
       )}
       {check?.status === "mismatch" && check.nameMatches && check.dobMatches && check.faceMatches === false && (
@@ -531,8 +533,13 @@ function NinStep({ data, onChange, onNext, onEditDetails }: { data: ApplicationR
               value={nin}
               onChange={(e) => setNin(e.target.value.replace(/\D/g, "").slice(0, 11))}
             />
-            {data.ninSandbox && (
-              <span className="hint">Test mode: no real lookup is made. Use 70123456789.</span>
+            {data.ninDemo ? (
+              <span className="hint">
+                Demo mode: no real NIMC lookup is made. Use <span className="num">70123456789</span> to
+                see a match, or <span className="num">70000000001</span> to see a mismatch.
+              </span>
+            ) : (
+              data.ninSandbox && <span className="hint">Test mode: no real lookup is made. Use 70123456789.</span>
             )}
           </div>
           {data.selfieRequired && (

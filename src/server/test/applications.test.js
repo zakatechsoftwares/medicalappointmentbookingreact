@@ -303,6 +303,37 @@ describe("doctor applications (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     assert.equal(desk.body.nin.faceScore, 97.4);
   });
 
+  test("demo mode pretends to check NIN and labels every result as a demo", async () => {
+    const demoApp = createApp({ ...base, dojah: {}, ninDemo: true }, db);
+    const femi = await register(demoApp, "femi@example.com", "Femi Lawal");
+    const me = as(demoApp, femi.authtoken);
+    const start = (await me.get("/api/doctor-application")).body;
+    assert.equal(start.ninCheckAvailable, true);
+    assert.equal(start.ninDemo, true);
+    assert.equal(start.selfieRequired, true);
+    await me.put("/api/doctor-application", profile({ firstName: "Femi", lastName: "Lawal", dateOfBirth: "1984-02-02", mdcnNumber: "MDCN/808" }));
+
+    const other = await me.post("/api/doctor-application/nin", { nin: "70000000001", consent: true, selfie: SELFIE("x") });
+    assert.equal(other.body.check.status, "mismatch");
+    const none = await me.post("/api/doctor-application/nin", { nin: "70999999998", consent: true, selfie: SELFIE("x") });
+    assert.equal(none.body.check.status, "not_found");
+    const ok = await me.post("/api/doctor-application/nin", { nin: "70123456789", consent: true, selfie: SELFIE("x") });
+    assert.deepEqual(ok.body.check, { status: "matched", nameMatches: true, dobMatches: true, faceMatches: true });
+    assert.equal(ok.body.application.nin.demo, true);
+
+    await uploadRequired(me);
+    const sub = await me.post("/api/doctor-application/submit");
+    const desk2 = await as(demoApp, desk_token()).get(`/api/clinic/applications/${sub.body.application.id}`);
+    assert.equal(desk2.body.nin.demo, true, "the front desk sees it was a demo check");
+  });
+
+  test("real Dojah keys win over demo mode", async () => {
+    const both = createApp({ ...base, dojah: { appId: "a", secretKey: "s" }, ninDemo: true, ninFetch }, db);
+    const u = await register(both, "both@example.com", "Both Keys");
+    const r = await as(both, u.authtoken).get("/api/doctor-application");
+    assert.equal(r.body.ninDemo, false);
+  });
+
   test("without an online NIN service, the front desk checks NIN by hand", async () => {
     const tolu = await register(manualApp, "tolu@example.com", "Tolu Ade");
     const me = as(manualApp, tolu.authtoken);
