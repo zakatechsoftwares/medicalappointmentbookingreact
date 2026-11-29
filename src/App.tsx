@@ -27,6 +27,7 @@ const DoctorAccess = lazy(() => import("./components/Clinic/DoctorAccess.tsx"));
 const DoctorApplication = lazy(() => import("./components/DoctorApplication/DoctorApplication.tsx"));
 const Applications = lazy(() => import("./components/Clinic/Applications.tsx"));
 const ApplicationReview = lazy(() => import("./components/Clinic/ApplicationReview.tsx"));
+const PaymentReturn = lazy(() => import("./components/Payment/PaymentReturn.tsx"));
 const DoctorVisitPage = lazy(() => import("./components/Clinic/DoctorVisitPage.tsx"));
 const PdfDisplay = lazy(
   () => import("./components/ReportsLayout/ReportPdfDisplay.tsx"),
@@ -76,6 +77,14 @@ export default function App() {
                 element={
                   <ProtectedRoute adminOnly>
                     <DoctorAccess />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/payment/return"
+                element={
+                  <ProtectedRoute>
+                    <PaymentReturn />
                   </ProtectedRoute>
                 }
               />

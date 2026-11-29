@@ -35,6 +35,15 @@ export const config = {
   },
   // Key for hashing NINs (falls back to a key derived from JWT_SECRET)
   ninHashKey: process.env.NIN_HASH_KEY || `nin:${JWT_SECRET}`,
+  // Flutterwave (dashboard → Settings → API keys). Without a secret key, bookings need no online payment.
+  // FLW_SECRET_HASH is the "secret hash" you set under Settings → Webhooks.
+  flutterwave: {
+    secretKey: process.env.FLW_SECRET_KEY || "",
+    secretHash: process.env.FLW_SECRET_HASH || "",
+    baseUrl: process.env.FLW_BASE_URL || "https://api.flutterwave.com",
+  },
+  // How long an unpaid booking holds its slot
+  paymentHoldMinutes: Number(process.env.PAYMENT_HOLD_MINUTES) || 30,
   livekit: {
     url: process.env.LIVEKIT_URL || "",
     apiKey: process.env.LIVEKIT_API_KEY || "",

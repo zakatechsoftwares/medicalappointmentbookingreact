@@ -1,4 +1,5 @@
 import express from "express";
+import { releaseExpiredHolds } from "../utils/payments.js";
 import { BOOKABLE_DOCTOR_SQL, dayOfWeek, isPast, isValidDateString } from "../utils/time.js";
 import { isUuid, toPublicDoctor, toPublicReview } from "../utils/mappers.js";
 
@@ -76,6 +77,7 @@ export default function doctorsRouter(_config, db) {
       const works = doctor.workingDays.includes(dayOfWeek(date));
       let taken = [];
       if (works) {
+        await releaseExpiredHolds(db);
         const { rows } = await db.query(
           `SELECT "timeSlot" FROM booking.appointments
            WHERE "doctorId" = $1 AND "date" = $2 AND "status" IN ('PENDING', 'CONFIRMED')`,

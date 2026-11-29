@@ -67,6 +67,14 @@ export function toPublicAppointment(row) {
     doctorId: row.doctorId,
     doctorName: `${row.doctorTitle} ${row.doctorFirstName} ${row.doctorLastName}`.trim(),
     doctorSpeciality: row.doctorSpeciality,
+    payment: {
+      status: (row.paymentStatus || "NOT_REQUIRED").toLowerCase(),
+      amount: Number(row.amountDue || 0),
+      paidAt: row.paidAt ?? null,
+      // Unpaid online bookings are released at this moment
+      holdExpiresAt: row.paymentStatus === "UNPAID" && row.holdExpiresAt ? new Date(row.holdExpiresAt).toISOString() : null,
+    },
+    cancelReason: row.cancelReason ?? null,
     createdAt: row.createdAt,
   };
 }
@@ -89,6 +97,7 @@ export function toClinicAppointment(row) {
     accountName: fullName({ firstName: row.userFirstName, lastName: row.userLastName }),
     accountEmail: row.userEmail,
     hasVideoRoom: Boolean(row.videoRoomName),
+    paidVia: row.paidVia ?? null,
   };
 }
 

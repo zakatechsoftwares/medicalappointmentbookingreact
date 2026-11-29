@@ -1,4 +1,7 @@
 import express from "express";
+import crypto from "crypto";
+import { PaymentServiceError } from "../services/payments.js";
+import { paymentAfterCancel, releaseExpiredHolds } from "../utils/payments.js";
 import { body, validationResult } from "express-validator";
 import { requireAuth, sendValidationErrors } from "../middleware/auth.js";
 import {
@@ -21,7 +24,7 @@ const SELECT_WITH_DOCTOR = `
   FROM booking.appointments a
   JOIN booking.doctors d ON d."id" = a."doctorId"`;
 
-export default function appointmentsRouter(config, db, video) {
+export default function appointmentsRouter(config, db, video, payments = null) {
   const router = express.Router();
   router.use(requireAuth(config.jwtSecret));
 
@@ -36,6 +39,7 @@ export default function appointmentsRouter(config, db, video) {
   // GET /api/appointments — the logged-in user's appointments, soonest first
   router.get("/", async (req, res, next) => {
     try {
+      await releaseExpiredHolds(db);
       const { rows } = await db.query(
         `${SELECT_WITH_DOCTOR} WHERE a."userId" = $1 ORDER BY a."date", a."timeSlot"`,
         [req.userId]
@@ -60,6 +64,7 @@ export default function appointmentsRouter(config, db, video) {
       body("visitType", "Choose in person or video")
         .optional({ values: "falsy" })
         .isIn(["in_person", "video"]),
+      body("payAtClinic").optional().isBoolean().toBoolean(),
       body("reason", "Keep the reason under 300 characters")
         .optional({ values: "falsy" })
         .trim()
@@ -101,6 +106,7 @@ export default function appointmentsRouter(config, db, video) {
             .json({ error: `You can book at most ${MAX_DAYS_AHEAD} days ahead` });
         }
 
+        await releaseExpiredHolds(db);
         const { rows: existing } = await db.query(
           `SELECT 1 FROM booking.appointments
            WHERE "userId" = $1 AND "doctorId" = $2 AND "status" IN ('PENDING', 'CONFIRMED')`,
@@ -113,10 +119,18 @@ export default function appointmentsRouter(config, db, video) {
           });
         }
 
+        // Who pays, and how: online (slot held until paid), at the clinic (in person only), or nothing
+        const fee = Number(doctor.consultationFee) || 0;
+        const paymentStatus =
+          !payments || fee <= 0 ? "NOT_REQUIRED" : req.body.payAtClinic && !isVideo ? "PAY_AT_CLINIC" : "UNPAID";
+        const holdMinutes = config.paymentHoldMinutes || 30;
+
         const { rows } = await db.query(
           `INSERT INTO booking.appointments
-             ("userId", "doctorId", "patientName", "phoneNumber", "date", "timeSlot", "reason", "visitType")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             ("userId", "doctorId", "patientName", "phoneNumber", "date", "timeSlot", "reason", "visitType",
+              "paymentStatus", "amountDue", "holdExpiresAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::booking."PaymentStatus", $10,
+                   CASE WHEN $9::text = 'UNPAID' THEN now() + make_interval(mins => $11::int) END)
            RETURNING "id"`,
           [
             req.userId,
@@ -127,6 +141,9 @@ export default function appointmentsRouter(config, db, video) {
             timeSlot,
             reason,
             isVideo ? "VIDEO" : "IN_PERSON",
+            paymentStatus,
+            paymentStatus === "NOT_REQUIRED" ? 0 : fee,
+            holdMinutes,
           ]
         );
         const id = rows[0].id;
@@ -165,13 +182,55 @@ export default function appointmentsRouter(config, db, video) {
           .json({ error: `This appointment is already ${appointment.status.toLowerCase()}` });
       }
       await db.query(
-        `UPDATE booking.appointments SET "status" = 'CANCELLED', "updatedAt" = now()
+        `UPDATE booking.appointments SET "status" = 'CANCELLED', "paymentStatus" = $3, "holdExpiresAt" = NULL,
+           "cancelReason" = 'Cancelled by patient', "updatedAt" = now()
          WHERE "id" = $1 AND "userId" = $2`,
-        [req.params.id, req.userId]
+        [req.params.id, req.userId, paymentAfterCancel(appointment.paymentStatus)]
       );
       // No room to delete: a cancelled visit simply never gets another join token
       return res.json(toPublicAppointment(await findOwn(req.params.id, req.userId)));
     } catch (error) {
+      return next(error);
+    }
+  });
+
+  // POST /api/appointments/:id/pay — start (or restart) the online payment; returns { link } to Flutterwave
+  router.post("/:id/pay", async (req, res, next) => {
+    try {
+      if (!payments) return res.status(400).json({ error: "Online payments aren't switched on" });
+      if (!isUuid(req.params.id)) return res.status(404).json({ error: "Appointment not found" });
+      await releaseExpiredHolds(db);
+      const appt = await findOwn(req.params.id, req.userId);
+      if (!appt) return res.status(404).json({ error: "Appointment not found" });
+      if (appt.status === "CANCELLED") {
+        return res.status(410).json({
+          error: appt.cancelReason === "Not paid in time" ? "This booking wasn't paid in time, so the slot was released. Please book again" : "This appointment was cancelled",
+        });
+      }
+      if (!["UNPAID", "PAY_AT_CLINIC"].includes(appt.paymentStatus) || !["PENDING", "CONFIRMED"].includes(appt.status)) {
+        return res.status(409).json({ error: appt.paymentStatus === "PAID" ? "This appointment is already paid" : "Nothing to pay for this appointment" });
+      }
+
+      const { rows: users } = await db.query(`SELECT "email", "firstName", "lastName", "phone" FROM booking.portal_users WHERE "id" = $1`, [req.userId]);
+      const user = users[0];
+      const txRef = `sh-${appt.id.slice(0, 8)}-${crypto.randomBytes(6).toString("hex")}`;
+      const amount = Number(appt.amountDue);
+      await db.query(
+        `INSERT INTO booking.payments ("appointmentId", "userId", "txRef", "amount", "provider") VALUES ($1, $2, $3, $4, $5)`,
+        [appt.id, req.userId, txRef, amount, payments.provider]
+      );
+      const origin = returnOrigin(req, config);
+      const link = await payments.createCheckout({
+        txRef,
+        amount,
+        redirectUrl: `${origin}/payment/return`,
+        customer: { email: user.email, name: `${user.firstName} ${user.lastName}`.trim(), phone: user.phone },
+        title: "StayHealthy consultation",
+        description: `${doctorName(appt)}, ${appt.date} at ${appt.timeSlot}${appt.visitType === "VIDEO" ? " (video)" : ""}`,
+      });
+      return res.json({ link, txRef });
+    } catch (error) {
+      if (error instanceof PaymentServiceError) return res.status(error.status === 400 ? 400 : 502).json({ error: error.message });
       return next(error);
     }
   });
@@ -223,6 +282,9 @@ export function videoJoinProblem(appointment, video, now = new Date()) {
   if (!["PENDING", "CONFIRMED"].includes(appointment.status)) {
     return { status: 400, error: `This appointment is ${appointment.status.toLowerCase()}` };
   }
+  if (appointment.paymentStatus === "UNPAID") {
+    return { status: 402, error: "This consultation hasn't been paid for yet" };
+  }
   const { opensAt, closesAt } = videoWindow(appointment.date, appointment.timeSlot);
   if (now < opensAt) {
     return {
@@ -233,4 +295,12 @@ export function videoJoinProblem(appointment, video, now = new Date()) {
   }
   if (now > closesAt) return { status: 410, error: "This video consultation has ended" };
   return null;
+}
+
+/** Where Flutterwave sends the patient back to: this site, as the browser sees it */
+function returnOrigin(req, config) {
+  const origin = req.get("origin");
+  if (origin && (config.clientOrigins || []).includes(origin)) return origin;
+  if (config.clientOrigins?.length) return config.clientOrigins[0];
+  return `${req.protocol}://${req.get("host")}`;
 }

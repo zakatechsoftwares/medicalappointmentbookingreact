@@ -7,6 +7,8 @@ import ClinicCard from "../../ui/ClinicCard";
 import DoctorAvatar from "../../ui/DoctorAvatar";
 import { downloadCalendarFile } from "../../utils/calendar";
 import { formatDate, formatTime } from "../../utils/format";
+import PaymentStrip from "./PaymentStrip";
+import { formatFee } from "../../utils/format";
 import "./MyAppointments.css";
 
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true });
@@ -131,7 +133,8 @@ function MyAppointments() {
                   status={b.status}
                   visitType={b.visitType}
                 >
-                  {b.visitType === "video" && <JoinVideoButton booking={b} />}
+                  <PaymentStrip booking={b} />
+                  {b.visitType === "video" && b.payment?.status !== "unpaid" && <JoinVideoButton booking={b} />}
                   <button type="button" className="btn btn-quiet btn-sm" onClick={() => downloadCalendarFile(b)}>
                     Add to calendar
                   </button>
@@ -154,6 +157,19 @@ function MyAppointments() {
                         {formatDate(b.date)}, {formatTime(b.timeSlot)}
                         {b.visitType === "video" ? ", video call" : ""}. {b.reason}
                       </p>
+                      {b.cancelReason === "Not paid in time" && (
+                        <p className="small muted">Released because it wasn't paid in time.</p>
+                      )}
+                      {b.payment?.status === "refund_due" && (
+                        <p className="small pay-note">
+                          You paid <span className="num">{formatFee(b.payment.amount)}</span>. The clinic will refund it.
+                        </p>
+                      )}
+                      {b.payment?.status === "refunded" && (
+                        <p className="small muted">
+                          <span className="num">{formatFee(b.payment.amount)}</span> refunded.
+                        </p>
+                      )}
                     </div>
                     <span className={`badge badge-${b.status}`}>{b.status}</span>
                   </li>

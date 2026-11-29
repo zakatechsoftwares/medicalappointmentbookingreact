@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../../api";
 import { BookingType } from "../../redux/DataType/DataType";
 import { VideoIcon, ClinicIcon } from "../../ui/Icons";
-import { formatLongDate, formatTime, toDateInput } from "../../utils/format";
+import { formatDate, formatFee, formatLongDate, formatTime, toDateInput } from "../../utils/format";
 import { useAuth } from "../Routes/AuthHook";
 import "./Clinic.css";
 
@@ -11,6 +11,100 @@ export interface DeskAppointment extends BookingType {
   accountName: string;
   accountEmail: string;
   hasVideoRoom: boolean;
+  paidVia?: string | null;
+}
+
+const PAY_BADGE: Record<string, [string, string]> = {
+  unpaid: ["Awaiting payment", "badge-pending"],
+  pay_at_clinic: ["Pays at desk", "badge-pending"],
+  paid: ["Paid", "badge-confirmed"],
+  refund_due: ["Refund due", "badge-cancelled-plain"],
+  refunded: ["Refunded", "badge-completed"],
+};
+
+/** Front desk: record a payment taken at the desk (cash, POS or transfer). */
+function RecordPayment({ a, onDone }: { a: DeskAppointment; onDone: (u: DeskAppointment) => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const record = async (method: "cash" | "pos" | "transfer") => {
+    setBusy(true);
+    setError("");
+    try {
+      onDone(await api<DeskAppointment>(`/api/clinic/appointments/${a.id}/payment`, { method: "PATCH", body: { status: "paid", method } }));
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-quiet btn-sm" onClick={() => setOpen(true)}>
+        Record payment
+      </button>
+    );
+  }
+  return (
+    <div className="desk-pay" role="group" aria-label={`Record ${formatFee(a.payment?.amount ?? 0)} paid by`}>
+      <span className="small">
+        <span className="num">{formatFee(a.payment?.amount ?? 0)}</span> paid by
+      </span>
+      {(["cash", "pos", "transfer"] as const).map((m) => (
+        <button key={m} type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => record(m)}>
+          {m === "pos" ? "POS" : m[0].toUpperCase() + m.slice(1)}
+        </button>
+      ))}
+      <button type="button" className="btn-text small" onClick={() => setOpen(false)}>
+        Not yet
+      </button>
+      {error && <span className="field-error">{error}</span>}
+    </div>
+  );
+}
+
+/** Front desk: paid bookings that were cancelled, until the money is sent back. */
+function RefundsDue() {
+  const [items, setItems] = useState<DeskAppointment[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<DeskAppointment[]>("/api/clinic/refunds").then(setItems).catch(() => {});
+  }, []);
+  const done = async (a: DeskAppointment) => {
+    try {
+      await api(`/api/clinic/appointments/${a.id}/payment`, { method: "PATCH", body: { status: "refunded" } });
+      setItems((l) => l.filter((x) => x.id !== a.id));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  if (!items.length) return null;
+  return (
+    <section className="panel panel-pad refunds" aria-labelledby="refunds-title">
+      <h2 id="refunds-title">Refunds to send</h2>
+      <p className="small muted">
+        These were paid, then cancelled. Refund online payments from the Flutterwave dashboard
+        (Transactions, then Refund); hand back desk payments in person. Then mark them here.
+      </p>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <ul className="list">
+        {items.map((a) => (
+          <li key={a.id} className="refund-row">
+            <div>
+              <strong>{a.patientName}</strong>{" "}
+              <span className="num">{formatFee(a.payment?.amount ?? 0)}</span>
+              <p className="small muted">
+                {a.doctorName}, {formatDate(a.date)} {formatTime(a.timeSlot)}.{" "}
+                {a.paidVia?.startsWith("flutterwave") ? "Paid online" : "Paid at the desk"}. {a.accountEmail}
+              </p>
+            </div>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => done(a)}>
+              Mark refunded
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 const shiftDate = (iso: string, days: number) => {
@@ -100,6 +194,7 @@ export default function ClinicDesk() {
         )}
       </div>
 
+      {!isDoctor && <RefundsDue />}
       {error && (
         <div className="notice notice-error" role="alert">
           {error}
@@ -135,6 +230,11 @@ export default function ClinicDesk() {
                   <p className="desk-patient">
                     <strong>{a.patientName}</strong>
                     <span className={`badge badge-${a.status}`}>{a.status}</span>
+                    {a.payment && PAY_BADGE[a.payment.status] && (
+                      <span className={`badge badge-plain ${PAY_BADGE[a.payment.status][1]}`}>
+                        {PAY_BADGE[a.payment.status][0]}
+                      </span>
+                    )}
                   </p>
                   {!isDoctor && (
                     <p className="muted small">
@@ -151,7 +251,7 @@ export default function ClinicDesk() {
                   </p>
                 </div>
                 <div className="desk-actions">
-                  {open && isActive && (
+                  {open && isActive && a.payment?.status !== "unpaid" && (
                     <Link
                       to={`/clinic/visit/${a.id}`}
                       state={{ appointment: a }}
@@ -159,6 +259,9 @@ export default function ClinicDesk() {
                     >
                       {isDoctor ? "Start video call" : "Join video call"}
                     </Link>
+                  )}
+                  {!isDoctor && isActive && a.payment?.status === "pay_at_clinic" && (
+                    <RecordPayment a={a} onDone={(u) => setItems((l) => l.map((x) => (x.id === u.id ? u : x)))} />
                   )}
                   {a.status === "pending" && (
                     <button
