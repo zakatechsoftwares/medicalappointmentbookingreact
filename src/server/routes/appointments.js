@@ -225,7 +225,7 @@ export default function appointmentsRouter(config, db, video, payments = null) {
         amount,
         redirectUrl: `${origin}/payment/return`,
         customer: { email: user.email, name: `${user.firstName} ${user.lastName}`.trim(), phone: user.phone },
-        title: "StayHealthy consultation",
+        title: "Zakatech Health consultation",
         description: `${doctorName(appt)}, ${appt.date} at ${appt.timeSlot}${appt.visitType === "VIDEO" ? " (video)" : ""}`,
       });
       return res.json({ link, txRef });

@@ -49,7 +49,7 @@ export default function ClinicCard({
                 <VideoIcon size={16} /> Video consultation
               </span>
             ) : (
-              "StayHealthy clinic card"
+              "Zakatech Health clinic card"
             )}
           </span>
           {status && <span className={`badge badge-${status}`}>{status}</span>}

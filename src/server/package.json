@@ -1,7 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "StayHealthy API: auth, doctors, appointments and reviews",
+  "description": "Zakatech Health booking API: auth, doctors, appointments and reviews",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

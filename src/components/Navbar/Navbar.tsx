@@ -5,13 +5,13 @@ import "./Navbar.css";
 
 export function Logo() {
   return (
-    <Link to="/" className="logo" aria-label="StayHealthy home">
+    <Link to="/" className="logo" aria-label="Zakatech Health home">
       <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
         <rect width="32" height="32" rx="9" fill="var(--leaf)" />
         <path d="M13 7h6v6h6v6h-6v6h-6v-6H7v-6h6z" fill="var(--paper)" />
         <circle cx="24" cy="8" r="3" fill="var(--marigold)" />
       </svg>
-      <span>StayHealthy</span>
+      <span>Zakatech Health</span>
     </Link>
   );
 }
@@ -56,9 +56,14 @@ function AppNavbar() {
           <NavLink to="/instant-consultation">Find a doctor</NavLink>
           {user && (
             <>
-              <NavLink to="/appointments">My appointments</NavLink>
-              <NavLink to="/reviews">Reviews</NavLink>
-              <NavLink to="/reportlayout">Reports</NavLink>
+              {/* Patient pages; front-desk accounts don't book for themselves */}
+              {user.role !== "admin" && (
+                <>
+                  <NavLink to="/appointments">My appointments</NavLink>
+                  <NavLink to="/reviews">Reviews</NavLink>
+                  <NavLink to="/reportlayout">Reports</NavLink>
+                </>
+              )}
               {user.role === "doctor" && <NavLink to="/clinic">My patients</NavLink>}
               {user.role === "admin" && (
                 <>

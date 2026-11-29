@@ -544,7 +544,7 @@ function NinStep({ data, onChange, onNext, onEditDetails }: { data: ApplicationR
           <label className="apply-check">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>
-              I agree that StayHealthy may check this NIN with NIMC to confirm who I am
+              I agree that Zakatech Health may check this NIN with NIMC to confirm who I am
               {data.selfieRequired ? ", including comparing my selfie with my NIN photo" : ""}. Only the
               last 4 digits {data.selfieRequired ? "and the match result are" : "are"} kept; the full
               number{data.selfieRequired ? ", my selfie" : ""} and NIMC's photo are not stored.

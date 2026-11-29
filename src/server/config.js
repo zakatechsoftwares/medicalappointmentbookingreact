@@ -49,7 +49,7 @@ export const config = {
     apiKey: process.env.LIVEKIT_API_KEY || "",
     apiSecret: process.env.LIVEKIT_API_SECRET || "",
   },
-  // Comma-separated list of allowed frontend origins, e.g. "http://localhost:5173,https://stayhealthy.vercel.app"
+  // Comma-separated list of allowed frontend origins, e.g. "http://localhost:5173,https://zakatech-health-booking.vercel.app"
   clientOrigins: (process.env.CLIENT_ORIGIN || "http://localhost:5173")
     .split(",")
     .map((o) => o.trim())
