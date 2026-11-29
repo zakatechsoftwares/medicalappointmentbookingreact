@@ -18,10 +18,23 @@ const RECORDS = {
   "70000000002": { first_name: "Adaeze", middle_name: "", last_name: "Nwankwo", date_of_birth: "1990-01-01" },
 };
 const ninCalls = [];
+// A "selfie" whose base64 contains FACE_OF_<surname> matches that person's NIN photo
+const SELFIE = (who) => "/9j/" + Buffer.from(`FACE_OF_${who}`.padEnd(2400, "x")).toString("base64");
 const ninFetch = async (url, init) => {
+  const json = (status, data) => ({ ok: status < 300, status, json: async () => data });
+  if (init.method === "POST") {
+    const body = JSON.parse(init.body);
+    ninCalls.push({ url, headers: init.headers, body });
+    const r = RECORDS[body.nin];
+    if (!r) return json(404, {});
+    const face = Buffer.from(body.selfie_image.slice(4), "base64").toString();
+    const score = face.startsWith(`FACE_OF_${r.last_name}`) ? 97.4 : 12.1;
+    // The selfie endpoint names fields differently, and sends NIMC's photo (which we must drop)
+    return json(200, { entity: { firstname: r.first_name, middlename: r.middle_name, surname: r.last_name, birthdate: r.date_of_birth,
+      image: "/9j/NIMC_PHOTO", selfie_verification: { confidence_value: score, match: score >= body.threshold } } });
+  }
   const nin = new URL(url).searchParams.get("nin");
   ninCalls.push({ url, headers: init.headers });
-  const json = (status, data) => ({ ok: status < 300, status, json: async () => data });
   if (nin === "42400000000") return json(424, {});
   return RECORDS[nin] ? json(200, { entity: RECORDS[nin] }) : json(404, { error: "not found" });
 };
@@ -32,6 +45,7 @@ const nextYear = `${Number(nowInClinic().date.slice(0, 4)) + 1}-12-31`;
 
 describe("doctor applications (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATABASE_URL to run" }, () => {
   let db, app, manualApp, desk, ngozi, other;
+  const desk_token = () => desk.authtoken;
 
   const register = async (a, email, name) => {
     const res = await request(a).post("/api/auth/register").send({ email, name, phone: "08012345678", password: "a-strong-password" });
@@ -134,7 +148,7 @@ describe("doctor applications (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
 
     const ok = await me.post("/api/doctor-application/nin", { nin: "70123456789", consent: true });
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
-    assert.deepEqual(ok.body.check, { status: "matched", nameMatches: true, dobMatches: true });
+    assert.deepEqual(ok.body.check, { status: "matched", nameMatches: true, dobMatches: true, faceMatches: null });
     assert.equal(ok.body.application.nin.last4, "6789");
     assert.equal(ok.body.application.nin.nameOnRecord, undefined, "the record isn't sent back to the browser");
 
@@ -232,7 +246,7 @@ describe("doctor applications (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     await me.put("/api/doctor-application", profile({ firstName: "Ada", lastName: "Nwankwo", dateOfBirth: "1991-01-01", mdcnNumber: "MDCN/777" }));
     await uploadRequired(me);
     const check = await me.post("/api/doctor-application/nin", { nin: "70000000002", consent: true });
-    assert.deepEqual(check.body.check, { status: "mismatch", nameMatches: false, dobMatches: false });
+    assert.deepEqual(check.body.check, { status: "mismatch", nameMatches: false, dobMatches: false, faceMatches: null });
     assert.equal((await me.post("/api/doctor-application/submit")).status, 200, "a mismatch can still be submitted for review");
 
     const d = as(app, desk.authtoken);
@@ -254,6 +268,39 @@ describe("doctor applications (PostgreSQL)", { skip: !TEST_DB && "set TEST_DATAB
     const rejected = await d.post(`/api/clinic/applications/${id}/reject`, { note: "Licence could not be confirmed with MDCN." });
     assert.equal(rejected.body.status, "rejected");
     assert.equal((await me.put("/api/doctor-application", profile())).status, 409);
+  });
+
+  test("with selfie checks on, the face must match the NIN photo too", async () => {
+    const selfieApp = createApp({ ...base, dojah: { appId: "app-1", secretKey: "sk-1", selfie: true, selfieThreshold: 90 }, ninFetch }, db);
+    const kemi = await register(selfieApp, "kemi@example.com", "Kemi Bassey");
+    const me = as(selfieApp, kemi.authtoken);
+    assert.equal((await me.get("/api/doctor-application")).body.selfieRequired, true);
+    RECORDS["70000000003"] = { first_name: "Kemi", middle_name: "", last_name: "Bassey", date_of_birth: "1987-09-09" };
+    await me.put("/api/doctor-application", profile({ firstName: "Kemi", lastName: "Bassey", dateOfBirth: "1987-09-09", mdcnNumber: "MDCN/321" }));
+
+    const noFace = await me.post("/api/doctor-application/nin", { nin: "70000000003", consent: true });
+    assert.equal(noFace.status, 400);
+    assert.match(noFace.body.error, /selfie/);
+
+    const stranger = await me.post("/api/doctor-application/nin", { nin: "70000000003", consent: true, selfie: `data:image/jpeg;base64,${SELFIE("Someone")}` });
+    assert.equal(stranger.status, 200, JSON.stringify(stranger.body));
+    assert.deepEqual(stranger.body.check, { status: "mismatch", nameMatches: true, dobMatches: true, faceMatches: false });
+    assert.equal(ninCalls.at(-1).body.threshold, 90);
+    assert.ok(!ninCalls.at(-1).body.selfie_image.startsWith("data:"), "the data: prefix is stripped");
+
+    const ok = await me.post("/api/doctor-application/nin", { nin: "70000000003", consent: true, selfie: SELFIE("Bassey") });
+    assert.deepEqual(ok.body.check, { status: "matched", nameMatches: true, dobMatches: true, faceMatches: true });
+    assert.equal(ok.body.application.nin.faceMatched, true);
+    assert.equal(ok.body.application.nin.faceScore, undefined, "the score is for the front desk only");
+
+    const row = (await db.query(`SELECT * FROM booking.doctor_applications WHERE "mdcnNumber" = 'MDCN/321'`)).rows[0];
+    assert.equal(Number(row.selfieScore), 97.4);
+    assert.ok(!JSON.stringify(row).includes("NIMC_PHOTO") && !JSON.stringify(row).includes("FACE_OF"), "no photos are stored");
+
+    await uploadRequired(me);
+    const sub = await me.post("/api/doctor-application/submit");
+    const desk = await as(selfieApp, desk_token()).get(`/api/clinic/applications/${sub.body.application.id}`);
+    assert.equal(desk.body.nin.faceScore, 97.4);
   });
 
   test("without an online NIN service, the front desk checks NIN by hand", async () => {

@@ -72,6 +72,16 @@ export default function ApplicationReview() {
               </thead>
               <tbody>
                 <tr><th scope="row">Name</th><td>{app.firstName} {app.lastName}</td><td>{app.nin.nameOnRecord}</td></tr>
+                {app.nin.faceMatched !== null && (
+                  <tr>
+                    <th scope="row">Face</th>
+                    <td>Live selfie</td>
+                    <td>
+                      {app.nin.faceMatched ? "Matches NIN photo" : "Doesn't match NIN photo"}
+                      {app.nin.faceScore != null && <span className="muted num"> ({Math.round(app.nin.faceScore)}% match)</span>}
+                    </td>
+                  </tr>
+                )}
                 <tr>
                   <th scope="row">Born</th>
                   <td>{formatFullDate(app.dateOfBirth)}</td>

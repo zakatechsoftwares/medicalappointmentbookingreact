@@ -13,7 +13,7 @@ export class NinServiceError extends Error {
  * @param {{ appId?: string, secretKey?: string, baseUrl?: string, fetchImpl?: typeof fetch }} options
  * Returns null when not configured: NIN is then checked by hand by the front desk.
  */
-export function createNinService({ appId, secretKey, baseUrl, fetchImpl = globalThis.fetch } = {}) {
+export function createNinService({ appId, secretKey, baseUrl, selfie = false, selfieThreshold = 90, fetchImpl = globalThis.fetch } = {}) {
   if (!appId || !secretKey) return null;
   const base = (baseUrl || "https://sandbox.dojah.io").replace(/\/$/, "");
   const isSandbox = base.includes("sandbox");
@@ -21,14 +21,27 @@ export function createNinService({ appId, secretKey, baseUrl, fetchImpl = global
   return {
     provider: isSandbox ? "dojah-sandbox" : "dojah",
     isSandbox,
+    /** Doctors must also send a selfie, matched against the NIN photo */
+    selfieRequired: Boolean(selfie),
+    selfieThreshold,
 
-    /** Looks up a NIN. Returns the name and date of birth on record, or null if there's no record. */
-    async lookup(nin) {
+    /**
+     * Looks up a NIN. Returns the name and date of birth on record (plus the face match when a
+     * selfie is sent), or null if there's no record. NIMC's photo is dropped here, never returned.
+     * @param {string} nin
+     * @param {{ selfieBase64?: string }} [options] JPEG as base64, without the data: prefix
+     */
+    async lookup(nin, { selfieBase64 } = {}) {
+      const headers = { AppId: appId, Authorization: secretKey, Accept: "application/json" };
       let res;
       try {
-        res = await fetchImpl(`${base}/api/v1/kyc/nin?nin=${encodeURIComponent(nin)}`, {
-          headers: { AppId: appId, Authorization: secretKey, Accept: "application/json" },
-        });
+        res = selfieBase64
+          ? await fetchImpl(`${base}/api/v1/kyc/nin/verify`, {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ nin, selfie_image: selfieBase64, threshold: selfieThreshold }),
+            })
+          : await fetchImpl(`${base}/api/v1/kyc/nin?nin=${encodeURIComponent(nin)}`, { headers });
       } catch (error) {
         throw new NinServiceError(`Can't reach the NIN service: ${error.message}`, 503);
       }
@@ -37,7 +50,9 @@ export function createNinService({ appId, secretKey, baseUrl, fetchImpl = global
       if (!res.ok) {
         const reason =
           {
-            400: "The NIN service didn't accept that number",
+            400: selfieBase64
+              ? "The NIN service couldn't use that photo. Retake the selfie facing the camera in good light"
+              : "The NIN service didn't accept that number",
             401: "The NIN service keys are wrong",
             402: "The NIN service account has no credit",
             424: "NIMC isn't responding right now. Try again in a few minutes",
@@ -46,11 +61,17 @@ export function createNinService({ appId, secretKey, baseUrl, fetchImpl = global
         throw new NinServiceError(reason, res.status === 400 ? 400 : 503);
       }
       const e = body.entity || {};
+      const face = e.selfie_verification;
+      const score = face && Number.isFinite(Number(face.confidence_value)) ? Number(face.confidence_value) : null;
       return {
-        firstName: e.first_name || "",
-        middleName: e.middle_name || "",
-        lastName: e.last_name || "",
-        dateOfBirth: normaliseDate(e.date_of_birth),
+        // The two endpoints name these fields differently
+        firstName: e.first_name || e.firstname || "",
+        middleName: e.middle_name || e.middlename || "",
+        lastName: e.last_name || e.surname || e.lastname || "",
+        dateOfBirth: normaliseDate(e.date_of_birth || e.birthdate),
+        selfie: selfieBase64
+          ? { score, matched: score !== null && score >= selfieThreshold && face?.match !== false }
+          : null,
       };
     },
   };

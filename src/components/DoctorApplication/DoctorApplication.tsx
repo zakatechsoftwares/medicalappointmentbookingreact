@@ -12,6 +12,7 @@ import {
   STATUS_LABELS,
   fileSize,
 } from "./types";
+import SelfieCapture from "./SelfieCapture";
 import "./DoctorApplication.css";
 
 const STEPS = ["Your details", "Certificates", "NIN check", "Send"];
@@ -418,12 +419,14 @@ interface NinCheck {
   status: "matched" | "mismatch" | "not_found";
   nameMatches: boolean;
   dobMatches: boolean;
+  faceMatches: boolean | null;
 }
 
 function NinStep({ data, onChange, onNext, onEditDetails }: { data: ApplicationResponse; onChange: Setter; onNext: () => void; onEditDetails: () => void }) {
   const app = data.application!;
   const [nin, setNin] = useState("");
   const [consent, setConsent] = useState(false);
+  const [selfie, setSelfie] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [check, setCheck] = useState<NinCheck | null>(null);
@@ -450,11 +453,12 @@ function NinStep({ data, onChange, onNext, onEditDetails }: { data: ApplicationR
     try {
       const r = await api<ApplicationResponse & { check: NinCheck }>("/api/doctor-application/nin", {
         method: "POST",
-        body: { nin: nin.replace(/\D/g, ""), consent },
+        body: { nin: nin.replace(/\D/g, ""), consent, ...(data.selfieRequired ? { selfie } : {}) },
       });
       onChange(r);
       setCheck(r.check);
       setNin("");
+      setSelfie("");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -470,20 +474,30 @@ function NinStep({ data, onChange, onNext, onEditDetails }: { data: ApplicationR
         <strong className="apply-ink">
           {app.title} {app.firstName} {app.lastName}, born {formatFullDate(app.dateOfBirth)}
         </strong>
-        .
+        {data.selfieRequired ? ", and whether your face matches the photo NIMC holds." : "."}
       </p>
 
       {done && !check && (
         <div className="notice notice-success" role="status">
-          NIN ending <span className="num">{app.nin.last4}</span> matches your details.
+          NIN ending <span className="num">{app.nin.last4}</span> matches your details
+          {app.nin.faceMatched ? ", and your selfie matches your NIN photo" : ""}.
         </div>
       )}
       {check?.status === "matched" && (
         <div className="notice notice-success" role="status">
-          Matched. Your name and date of birth agree with NIMC's record.
+          Matched. Your name and date of birth agree with NIMC's record
+          {check.faceMatches ? ", and your face matches your NIN photo" : ""}.
         </div>
       )}
-      {check?.status === "mismatch" && (
+      {check?.status === "mismatch" && check.nameMatches && check.dobMatches && check.faceMatches === false && (
+        <div className="notice notice-error" role="status">
+          <strong>Your selfie didn't match your NIN photo.</strong> Retake it facing the camera in good
+          light, without glasses or a cap, and check again. If it still doesn't match (for example the
+          NIN photo is very old), you can send your application and the front desk will check your ID in
+          person.
+        </div>
+      )}
+      {check?.status === "mismatch" && !(check.nameMatches && check.dobMatches) && (
         <div className="notice notice-error" role="status">
           <strong>Your details don't match NIMC's record.</strong>{" "}
           {!check.nameMatches && !check.dobMatches
@@ -521,15 +535,23 @@ function NinStep({ data, onChange, onNext, onEditDetails }: { data: ApplicationR
               <span className="hint">Test mode: no real lookup is made. Use 70123456789.</span>
             )}
           </div>
+          {data.selfieRequired && (
+            <div className="field">
+              <span className="field-label">Selfie</span>
+              <SelfieCapture value={selfie} onChange={setSelfie} />
+            </div>
+          )}
           <label className="apply-check">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>
-              I agree that StayHealthy may check this NIN with NIMC to confirm who I am. Only the last
-              4 digits are kept; the full number and NIMC's photo are not stored.
+              I agree that StayHealthy may check this NIN with NIMC to confirm who I am
+              {data.selfieRequired ? ", including comparing my selfie with my NIN photo" : ""}. Only the
+              last 4 digits {data.selfieRequired ? "and the match result are" : "are"} kept; the full
+              number{data.selfieRequired ? ", my selfie" : ""} and NIMC's photo are not stored.
             </span>
           </label>
           {error && <p className="field-error" role="alert">{error}</p>}
-          <button type="submit" className="btn btn-primary" disabled={busy || nin.length !== 11 || !consent}>
+          <button type="submit" className="btn btn-primary" disabled={busy || nin.length !== 11 || !consent || (data.selfieRequired && !selfie)}>
             {busy ? "Checking with NIMC…" : "Check my NIN"}
           </button>
         </form>

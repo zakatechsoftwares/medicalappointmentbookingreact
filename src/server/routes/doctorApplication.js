@@ -43,6 +43,7 @@ export default function doctorApplicationRouter(config, db, nin) {
       application: toApplicationJson(app, await loadDocuments(db, app.id), await loadEvents(db, app.id)),
       ninCheckAvailable: Boolean(nin),
       ninSandbox: Boolean(nin?.isSandbox),
+      selfieRequired: Boolean(nin?.selfieRequired),
     });
 
   /** Stops front-desk and already-approved accounts, and edits after submission */
@@ -73,7 +74,14 @@ export default function doctorApplicationRouter(config, db, nin) {
   router.get("/", async (req, res, next) => {
     try {
       const app = await getMine(req.userId);
-      if (!app) return res.json({ application: null, ninCheckAvailable: Boolean(nin), ninSandbox: Boolean(nin?.isSandbox) });
+      if (!app) {
+        return res.json({
+          application: null,
+          ninCheckAvailable: Boolean(nin),
+          ninSandbox: Boolean(nin?.isSandbox),
+          selfieRequired: Boolean(nin?.selfieRequired),
+        });
+      }
       return respond(res, app);
     } catch (error) {
       return next(error);
@@ -144,6 +152,10 @@ export default function doctorApplicationRouter(config, db, nin) {
                                  AND booking.doctor_applications."firstName" = EXCLUDED."firstName"
                                  AND booking.doctor_applications."lastName" = EXCLUDED."lastName"
                                 THEN booking.doctor_applications."ninStatus" ELSE 'NOT_CHECKED' END,
+             "selfieMatched" = CASE WHEN booking.doctor_applications."dateOfBirth" = EXCLUDED."dateOfBirth"
+                                     AND booking.doctor_applications."firstName" = EXCLUDED."firstName"
+                                     AND booking.doctor_applications."lastName" = EXCLUDED."lastName"
+                                    THEN booking.doctor_applications."selfieMatched" END,
              "updatedAt"=now()
            RETURNING *`,
           values
@@ -241,9 +253,11 @@ export default function doctorApplicationRouter(config, db, nin) {
   // POST /api/doctor-application/nin  { nin, consent: true }
   router.post(
     "/nin",
+    express.json({ limit: "1mb" }),
     [
       body("nin", "A NIN is 11 digits").trim().matches(/^\d{11}$/),
       body("consent", "Please agree to the NIN check").equals("true"),
+      body("selfie").optional({ values: "falsy" }).isString().isLength({ max: 900_000 }).withMessage("That selfie is too large"),
     ],
     async (req, res, next) => {
       const result = validationResult(req);
@@ -267,6 +281,10 @@ export default function doctorApplicationRouter(config, db, nin) {
         }
 
         const number = req.body.nin.trim();
+        const selfieBase64 = nin.selfieRequired ? cleanSelfie(req.body.selfie) : undefined;
+        if (nin.selfieRequired && !selfieBase64) {
+          return res.status(400).json({ error: "Take a selfie so we can match your face to your NIN photo" });
+        }
         const hash = hashNin(number, config.ninHashKey);
         const { rows: taken } = await db.query(
           `SELECT 1 FROM booking.doctor_applications WHERE "ninHash" = $1 AND "id" <> $2`,
@@ -276,7 +294,7 @@ export default function doctorApplicationRouter(config, db, nin) {
 
         let record;
         try {
-          record = await nin.lookup(number);
+          record = await nin.lookup(number, { selfieBase64 });
         } catch (error) {
           if (error instanceof NinServiceError) return res.status(error.status).json({ error: error.message });
           throw error;
@@ -288,15 +306,20 @@ export default function doctorApplicationRouter(config, db, nin) {
           dateOfBirth: app.dateOfBirth,
         };
         const outcome = record ? compareWithRecord(applicant, record) : null;
-        const status = !record ? "NOT_FOUND" : outcome.matched ? "MATCHED" : "MISMATCH";
+        const face = record?.selfie ?? null;
+        const faceOk = !nin.selfieRequired || Boolean(face?.matched);
+        const status = !record ? "NOT_FOUND" : outcome.matched && faceOk ? "MATCHED" : "MISMATCH";
         const nameOnRecord = record ? [record.firstName, record.middleName, record.lastName].filter(Boolean).join(" ") : null;
 
         const { rows } = await db.query(
           `UPDATE booking.doctor_applications SET
              "ninLast4" = $2, "ninHash" = $3, "ninStatus" = $4, "ninCheckedAt" = now(), "ninProvider" = $5,
-             "ninNameOnRecord" = $6, "ninDobOnRecord" = $7, "ninConsentAt" = now(), "updatedAt" = now()
+             "ninNameOnRecord" = $6, "ninDobOnRecord" = $7, "ninConsentAt" = now(),
+             "selfieMatched" = $8, "selfieScore" = $9, "selfieCheckedAt" = CASE WHEN $8::boolean IS NULL THEN NULL ELSE now() END,
+             "updatedAt" = now()
            WHERE "id" = $1 RETURNING *`,
-          [app.id, number.slice(-4), hash, status, nin.provider, nameOnRecord, record?.dateOfBirth ?? null]
+          [app.id, number.slice(-4), hash, status, nin.provider, nameOnRecord, record?.dateOfBirth ?? null,
+           face ? face.matched : null, face?.score ?? null]
         );
         await logEvent(db, app.id, req.userId, "nin_checked", status.toLowerCase());
         return res.json({
@@ -305,6 +328,7 @@ export default function doctorApplicationRouter(config, db, nin) {
             status: status.toLowerCase(),
             nameMatches: outcome?.nameMatches ?? false,
             dobMatches: outcome?.dobMatches ?? false,
+            faceMatches: face ? face.matched : null,
           },
         });
       } catch (error) {
@@ -317,6 +341,7 @@ export default function doctorApplicationRouter(config, db, nin) {
     application: toApplicationJson(app, await loadDocuments(db, app.id), await loadEvents(db, app.id)),
     ninCheckAvailable: Boolean(nin),
     ninSandbox: Boolean(nin?.isSandbox),
+    selfieRequired: Boolean(nin?.selfieRequired),
   });
 
   // POST /api/doctor-application/submit
@@ -371,3 +396,12 @@ function looksLike(buf, mime) {
 }
 
 const safeName = (name) => String(name || "document").replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+
+/** Accepts a JPEG as base64 (with or without the data: prefix), as Dojah wants it: bare base64 */
+function cleanSelfie(value) {
+  if (typeof value !== "string") return undefined;
+  const bare = value.replace(/^data:image\/jpeg;base64,/, "").replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]+=*$/.test(bare) || bare.length < 2000) return undefined;
+  // JPEG files start with FF D8 FF, which is "/9j/" in base64
+  return bare.startsWith("/9j/") ? bare : undefined;
+}

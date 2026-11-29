@@ -41,6 +41,9 @@ export interface DoctorApplication {
     last4: string | null;
     checkedAt: string | null;
     sandbox: boolean;
+    /** null when no selfie was taken */
+    faceMatched: boolean | null;
+    faceScore?: number | null;
     nameOnRecord?: string | null;
     dobOnRecord?: string | null;
   };
@@ -59,6 +62,8 @@ export interface ApplicationResponse {
   application: DoctorApplication | null;
   ninCheckAvailable: boolean;
   ninSandbox: boolean;
+  /** Doctors take a selfie that's matched to their NIN photo */
+  selfieRequired?: boolean;
 }
 
 export const DOCUMENTS: { kind: string; label: string; hint: string; required: boolean }[] = [

@@ -91,6 +91,8 @@ export function toApplicationJson(app, documents, events, { forDesk = false } = 
       last4: app.ninLast4,
       checkedAt: iso(app.ninCheckedAt),
       sandbox: app.ninProvider === "dojah-sandbox",
+      // null when no selfie was taken
+      faceMatched: app.selfieMatched ?? null,
     },
     submittedAt: iso(app.submittedAt),
     reviewedAt: iso(app.reviewedAt),
@@ -103,6 +105,7 @@ export function toApplicationJson(app, documents, events, { forDesk = false } = 
   if (forDesk) {
     out.nin.nameOnRecord = app.ninNameOnRecord;
     out.nin.dobOnRecord = app.ninDobOnRecord;
+    out.nin.faceScore = app.selfieScore === null || app.selfieScore === undefined ? null : Number(app.selfieScore);
     out.mdcnNote = app.mdcnNote;
     out.applicant = { email: app.userEmail, phone: app.userPhone, accountName: [app.userFirstName, app.userLastName].filter(Boolean).join(" ") };
   }

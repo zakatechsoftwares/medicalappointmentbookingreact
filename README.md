@@ -59,6 +59,8 @@ API (`src/server/.env`) — see `src/server/.env.example`:
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | no | From cloud.livekit.io → your project → Settings → Keys. Video consultations stay hidden until all three are set. The free Build plan needs no card and stops at its monthly limit instead of charging |
 | `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` | no | From app.dojah.io → Developers → Configuration. Turns on instant NIN checks for doctor applications. Without them, the front desk checks NIN by hand |
 | `DOJAH_BASE_URL` | no | `https://sandbox.dojah.io` (default: free, fake data, test NIN `70123456789`) or `https://api.dojah.io` (live, paid per check) |
+| `DOJAH_SELFIE` | no | `on` to make doctors take a live selfie that's matched to their NIN photo (Dojah charges more per check). Off by default |
+| `DOJAH_SELFIE_THRESHOLD` | no | Face-match score (0–100) needed to pass. Default `90`, Dojah's own default |
 | `NIN_HASH_KEY` | no | Secret used to fingerprint NINs so one NIN can't be used twice. Set it once and never change it; defaults to one derived from `JWT_SECRET` |
 | `APP_TIMEZONE` | no | Decides "today" for bookings. Default `Africa/Lagos` |
 | `PORT` | no | Default `8181` |
@@ -79,7 +81,7 @@ Doctors apply at **/join-as-doctor**:
 
 1. **Details**: name (as on their NIN), date of birth, speciality, fee, MDCN number and licence expiry.
 2. **Certificates**: MDCN registration, current practising licence, medical degree and a passport photo (PDF/JPG/PNG/WebP, 4 MB max; contents are checked, not just the extension).
-3. **NIN**: checked with NIMC through Dojah after the doctor consents. The name and date of birth must match. Only the last 4 digits and a keyed hash are stored, never the full NIN or NIMC's photo (NDPA 2023).
+3. **NIN**: checked with NIMC through Dojah after the doctor consents. The name and date of birth must match. With `DOJAH_SELFIE=on`, the doctor also takes a selfie with their camera, and their face must match NIMC's photo. Only the result and score are kept, not the selfie. Only the last 4 digits and a keyed hash are stored, never the full NIN or NIMC's photo (NDPA 2023).
 4. **Send** for review.
 
 The front desk then opens **Applications**, checks the registration and licence on the [MDCN portal](https://portal.mdcn.gov.ng) (MDCN has no public API, so this is a recorded manual check), and approves, asks for changes, or declines. Approval needs a matched (or hand-confirmed) NIN, a recorded MDCN check and an unexpired licence. Approved doctors show an **MDCN verified** tag, and disappear from search and booking when their licence expires. Every step is logged.

@@ -35,7 +35,9 @@ export function createApp(config, db) {
       },
     })
   );
-  app.use(express.json({ limit: "100kb" }));
+  const smallJson = express.json({ limit: "100kb" });
+  // The NIN check can carry a selfie, so that one route parses a larger body itself
+  app.use((req, res, next) => (req.path === "/api/doctor-application/nin" ? next() : smallJson(req, res, next)));
 
   app.get("/api/health", async (_req, res) => {
     try {

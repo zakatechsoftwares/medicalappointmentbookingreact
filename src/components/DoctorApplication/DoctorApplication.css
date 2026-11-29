@@ -131,3 +131,30 @@ textarea.input { min-height: 5.5rem; padding-top: var(--space-2); resize: vertic
   background: var(--leaf);
 }
 .apply-timeline-when { font-size: var(--step--1); color: var(--ink-soft); }
+
+/* Selfie */
+.selfie { display: grid; gap: var(--space-2); justify-items: start; }
+.selfie-frame {
+  position: relative;
+  width: min(100%, 15rem);
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ink);
+  display: grid;
+  place-items: center;
+}
+.selfie-video, .selfie-photo { width: 100%; height: 100%; object-fit: cover; }
+.selfie-video { transform: scaleX(-1); } /* mirror, like a mirror */
+.selfie-oval {
+  position: absolute;
+  inset: 14% 18% 18%;
+  border: 3px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.selfie-empty { color: #8fa69d; }
+.selfie-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.selfie-fallback { display: grid; gap: var(--space-2); justify-items: start; }
+.selfie-fallback label { cursor: pointer; }
+.selfie .hint { margin: 0; }

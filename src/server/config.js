@@ -28,6 +28,10 @@ export const config = {
     appId: process.env.DOJAH_APP_ID || "",
     secretKey: process.env.DOJAH_SECRET_KEY || "",
     baseUrl: process.env.DOJAH_BASE_URL || "https://sandbox.dojah.io",
+    // DOJAH_SELFIE=on: doctors also take a selfie that's matched to their NIN photo (costs more per check)
+    selfie: /^(on|true|1|yes)$/i.test(process.env.DOJAH_SELFIE || ""),
+    // Face-match score (0-100) needed to pass. Dojah's own default is 90
+    selfieThreshold: Number(process.env.DOJAH_SELFIE_THRESHOLD) || 90,
   },
   // Key for hashing NINs (falls back to a key derived from JWT_SECRET)
   ninHashKey: process.env.NIN_HASH_KEY || `nin:${JWT_SECRET}`,
