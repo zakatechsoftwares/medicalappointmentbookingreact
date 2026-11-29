@@ -90,7 +90,9 @@ export function toApplicationJson(app, documents, events, { forDesk = false } = 
       status: app.ninStatus.toLowerCase(),
       last4: app.ninLast4,
       checkedAt: iso(app.ninCheckedAt),
-      sandbox: app.ninProvider === "dojah-sandbox",
+      sandbox: app.ninProvider === "dojah-sandbox" || app.ninProvider === "demo",
+      // A pretend check, not a real NIMC lookup
+      demo: app.ninProvider === "demo",
       // null when no selfie was taken
       faceMatched: app.selfieMatched ?? null,
     },

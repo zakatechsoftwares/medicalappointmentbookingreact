@@ -59,6 +59,7 @@ API (`src/server/.env`) — see `src/server/.env.example`:
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | no | From cloud.livekit.io → your project → Settings → Keys. Video consultations stay hidden until all three are set. The free Build plan needs no card and stops at its monthly limit instead of charging |
 | `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` | no | From app.dojah.io → Developers → Configuration. Turns on instant NIN checks for doctor applications. Without them, the front desk checks NIN by hand |
 | `DOJAH_BASE_URL` | no | `https://sandbox.dojah.io` (default: free, fake data, test NIN `70123456789`) or `https://api.dojah.io` (live, paid per check) |
+| `NIN_DEMO` | no | `on` for a built-in pretend NIN check, for demos without a Dojah account. No real NIMC lookup: `70123456789` matches the applicant, `70000000001` shows a mismatch, and every result is labelled "demo" for the doctor and the front desk. Dojah keys take priority |
 | `DOJAH_SELFIE` | no | `on` to make doctors take a live selfie that's matched to their NIN photo (Dojah charges more per check). Off by default |
 | `DOJAH_SELFIE_THRESHOLD` | no | Face-match score (0–100) needed to pass. Default `90`, Dojah's own default |
 | `NIN_HASH_KEY` | no | Secret used to fingerprint NINs so one NIN can't be used twice. Set it once and never change it; defaults to one derived from `JWT_SECRET` |

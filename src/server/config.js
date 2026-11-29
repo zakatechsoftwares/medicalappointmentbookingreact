@@ -24,6 +24,9 @@ export const config = {
   // Video consultations (LiveKit) are switched on only when all three are set
   // NIN checks (Dojah). Without keys, the front desk checks NIN slips by hand.
   // DOJAH_BASE_URL defaults to the free sandbox; set https://api.dojah.io for live checks.
+  // NIN_DEMO=on: a pretend NIN check (no Dojah account needed), clearly labelled as a demo.
+  // Real Dojah keys always take priority over it.
+  ninDemo: /^(on|true|1|yes)$/i.test(process.env.NIN_DEMO || ""),
   dojah: {
     appId: process.env.DOJAH_APP_ID || "",
     secretKey: process.env.DOJAH_SECRET_KEY || "",
