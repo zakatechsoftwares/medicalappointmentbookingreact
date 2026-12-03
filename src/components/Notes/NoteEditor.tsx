@@ -171,7 +171,7 @@ export default function NoteEditor() {
                     {ROUTES.map((r) => <option key={r} value={r}>{r === "oral" ? "By mouth" : r[0].toUpperCase() + r.slice(1)}</option>)}
                   </select>
                 </div>
-                <div className="field">
+                <div className="field rx-freq">
                   <label htmlFor={`freq-${i}`}>How often</label>
                   <input id={`freq-${i}`} className="input" list="freq-list" value={m.frequency} onChange={(e) => setMed(i, { frequency: e.target.value })} placeholder="e.g. Twice daily" />
                 </div>
