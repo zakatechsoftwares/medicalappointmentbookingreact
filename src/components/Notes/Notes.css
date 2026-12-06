@@ -10,11 +10,14 @@
 .rx-n { font-weight: 700; color: var(--leaf-deep); }
 .rx-grid { display: grid; gap: 0 var(--space-3); grid-template-columns: 1fr 1fr; }
 .rx-grid .field { margin-bottom: var(--space-2); }
-.rx-drug, .rx-instr { grid-column: 1 / -1; }
+/* On phones, the long text boxes take the full width so entries like
+   "Every 8 hours when needed" aren't cut off; dose, route and duration share a row */
+.rx-drug, .rx-instr, .rx-freq { grid-column: 1 / -1; }
 @media (min-width: 720px) {
   .rx-grid { grid-template-columns: 2fr 1fr 1fr; }
   .rx-drug { grid-column: 1 / 2; }
   .rx-instr { grid-column: 2 / 4; }
+  .rx-freq { grid-column: auto; }
 }
 
 .note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
